@@ -940,6 +940,18 @@ def main() -> None:
         r = cc.get(f"/criancas/{ana['id']}")
         verifica("a ficha tambem diz", r.json().get("desistiu_em") is not None, r.text[:110])
 
+        # A pagina das instituicoes conta so quem ainda vem: desistente fora.
+        da_inst_a = db.scalar(
+            select(func.count()).select_from(Crianca)
+            .where(Crianca.edicao_id == edicao.id, Crianca.instituicao_id == ana["instituicao_id"],
+                   Crianca.desistiu_em.is_(None))
+        )
+        r = cc.get("/instituicoes", params={"edicao_id": edicao.id})
+        linha_inst = next((i for i in r.json() if i["id"] == ana["instituicao_id"]), {}) \
+            if r.status_code == 200 else {}
+        verifica("a lista de instituicoes nao conta quem desistiu",
+                 linha_inst.get("criancas") == da_inst_a, f"{linha_inst.get('criancas')} != {da_inst_a}")
+
         antes = db.scalar(
             select(func.count()).select_from(LogAtividade)
             .where(LogAtividade.acao == "crianca_desistiu", LogAtividade.registro_id == ana["id"])

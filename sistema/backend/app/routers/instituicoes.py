@@ -150,9 +150,11 @@ def listar(
             extras[inst_id]["dia_evento_descricao"] = descricao
             extras[inst_id]["onibus"] = onibus
 
+        # Desistentes nao contam: o numero e de quem ainda vem para o evento,
+        # o mesmo que a ficha da instituicao mostra.
         for inst_id, quantas in db.execute(
             select(Crianca.instituicao_id, func.count())
-            .where(Crianca.edicao_id == edicao_id)
+            .where(Crianca.edicao_id == edicao_id, Crianca.desistiu_em.is_(None))
             .group_by(Crianca.instituicao_id)
         ).all():
             extras.setdefault(inst_id, {})["criancas"] = quantas
