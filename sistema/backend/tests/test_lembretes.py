@@ -8,7 +8,10 @@ O que ela promete:
      WhatsApp valido nao fica pronto, fica "sem_whatsapp";
   3. promessa e crianca desistente ficam de fora;
   4. cesta e festa da mesma crianca sao dois cartoes;
-  5. so a coordenacao geral do evento monta a lista.
+  5. so a administracao geral monta a lista e envia (desde 30/11/2026);
+  6. o envio pelo BotConversa so sai para quem esta pronto, uma vez so; o
+     teste vai para outro numero e nao marca; a imagem publica so abre com a
+     assinatura certa.
 
 Rodar com:  python -m tests.test_lembretes
 """
@@ -28,6 +31,7 @@ from app.models import (
     Crianca,
     DiaEvento,
     Edicao,
+    EnvioLembrete,
     Instituicao,
     LogAtividade,
     Padrinho,
@@ -39,6 +43,7 @@ from app.models import (
     UsuarioInstituicao,
 )
 from app.seguranca.senhas import gerar_hash
+from app.servicos import arquivos, botconversa, convite
 
 MARCA = "ZZ_LEM"
 SENHA = "senha-de-teste-123"
@@ -189,6 +194,8 @@ def main() -> None:
         return u
 
     coord = usuario("Coord", "Coordenacao")
+    admin = usuario("Admin", "Coordenacao")
+    admin.admin_geral = True
     coord_captacao = usuario("CoordCap", "Comissarios - coordenacao")
     comissario = usuario("Com", "Comissarios - comissario", [inst_a.id, inst_b.id])
     monitor = usuario("Mon", "Monitoria - coordenacao")
@@ -198,9 +205,9 @@ def main() -> None:
 
     try:
         print("\nA lista por dia")
-        cc = TestClient(app); entrar(cc, coord.email)
+        cc = TestClient(app); entrar(cc, admin.email)
         r = cc.get(f"/lembretes?edicao_id={edicao.id}")
-        verifica("coordenacao recebe 200", r.status_code == 200, r.text[:200])
+        verifica("administracao geral recebe 200", r.status_code == 200, r.text[:200])
         dias = r.json()
         verifica("sabado, domingo e o grupo sem dia, nessa ordem",
                  [d["descricao"] for d in dias] == ["Sabado", "Domingo", None],
@@ -240,6 +247,9 @@ def main() -> None:
         verifica("e falta o de festa", cf["faltam"] == 1 and cf["situacao"] == "em_progresso")
 
         print("\nQuem monta a lista")
+        co = TestClient(app); entrar(co, coord.email)
+        verifica("coordenacao geral do evento recebe 403: e so da administracao geral",
+                 co.get(f"/lembretes?edicao_id={edicao.id}").status_code == 403)
         cap = TestClient(app); entrar(cap, coord_captacao.email)
         verifica("coordenacao da captacao recebe 403: e da coordenacao geral",
                  cap.get(f"/lembretes?edicao_id={edicao.id}").status_code == 403)
@@ -249,6 +259,103 @@ def main() -> None:
         mon = TestClient(app); entrar(mon, monitor.email)
         verifica("monitoria recebe 403: nao envia cartao",
                  mon.get(f"/lembretes?edicao_id={edicao.id}").status_code == 403)
+
+        print("\nO envio pelo BotConversa")
+        # A API de verdade nao e chamada: o envio e trocado por um que anota.
+        chamados = []
+        original_enviar, original_configurado = botconversa.enviar, botconversa.configurado
+        botconversa.configurado = lambda: True
+        botconversa.enviar = lambda c: chamados.append(c) or "999"
+        ambiente_original = config.ambiente
+        try:
+            corpo0 = {"edicao_id": edicao.id, "dia_id": sabado.id, "padrinho_ids": [dois_dias.id]}
+            r = cc.post("/lembretes/enviar", json=corpo0)
+            verifica("fora da producao o envio em lote recusa", r.status_code == 403 and not chamados)
+            config.ambiente = "producao"
+            r = cc.get(f"/lembretes?edicao_id={edicao.id}")
+            verifica("a lista diz que o disparo esta ligado", r.json()[0]["disparo_ligado"] is True)
+
+            corpo = {"edicao_id": edicao.id, "dia_id": sabado.id,
+                     "padrinho_ids": [dois_dias.id, sem_zap.id, cesta_e_festa.id]}
+            r = cc.post("/lembretes/enviar", json=corpo)
+            res = r.json()
+            verifica("envia 200", r.status_code == 200, r.text[:200])
+            verifica("so o pronto sai", res.get("enviados") == [dois_dias.id], str(res))
+            verifica("sem WhatsApp e em progresso sao pulados",
+                     sorted(res.get("pulados", [])) == sorted([sem_zap.id, cesta_e_festa.id]))
+            c = chamados[0] if chamados else None
+            verifica("vai para o numero do padrinho, com 55", c and c.telefone == "5585999990001")
+            verifica("o dia vai por extenso", c and c.dia == "Sábado, 19 de dezembro", c and c.dia)
+            verifica("o link do cartao e o da rota publica, assinado",
+                     c and f"/lembretes/convite/{dois_dias.id}-{sabado.id}-" in c.link_cartao)
+
+            r = cc.post("/lembretes/enviar", json=corpo)
+            verifica("clicar de novo nao manda de novo",
+                     r.json().get("enviados") == [] and len(chamados) == 1)
+            sab2 = {p["padrinho_id"]: p for p in cc.get(f"/lembretes?edicao_id={edicao.id}").json()[0]["padrinhos"]}
+            verifica("a lista marca quem recebeu", sab2[dois_dias.id]["enviado_em"] is not None)
+
+            r = cc.post("/lembretes/teste", json={"edicao_id": edicao.id, "dia_id": sabado.id,
+                                                   "padrinho_id": dois_dias.id,
+                                                   "telefone": "(85) 98888-7777"})
+            verifica("o teste vai para o numero de quem testa",
+                     r.status_code == 200 and chamados[-1].telefone == "5585988887777", r.text[:200])
+            n = db.scalar(select(func.count(EnvioLembrete.id)).where(
+                EnvioLembrete.padrinho_id == dois_dias.id, EnvioLembrete.teste.is_(False)))
+            verifica("e nao conta como envio ao padrinho", n == 1, str(n))
+            r = cc.post("/lembretes/teste", json={"edicao_id": edicao.id, "dia_id": sabado.id,
+                                                   "padrinho_id": dois_dias.id, "telefone": "123"})
+            verifica("numero que nao e telefone recebe 422", r.status_code == 422)
+
+            def falha(_):
+                raise botconversa.ErroBotConversa("O BotConversa nao conseguiu disparar o convite.")
+            botconversa.enviar = falha
+            db.execute(delete(EnvioLembrete).where(EnvioLembrete.padrinho_id == dois_dias.id))
+            db.commit()
+            r = cc.post("/lembretes/enviar", json=corpo)
+            verifica("a falha volta com o motivo",
+                     r.json()["falhas"][0]["erro"].startswith("O BotConversa"), r.text[:200])
+            sab3 = {p["padrinho_id"]: p for p in cc.get(f"/lembretes?edicao_id={edicao.id}").json()[0]["padrinhos"]}
+            verifica("e a lista mostra o erro, sem marcar como enviado",
+                     sab3[dois_dias.id]["enviado_em"] is None and sab3[dois_dias.id]["erro_envio"])
+
+            verifica("captacao nao dispara",
+                     cap.post("/lembretes/enviar", json=corpo).status_code == 403)
+        finally:
+            botconversa.enviar, botconversa.configurado = original_enviar, original_configurado
+            config.ambiente = ambiente_original
+
+        print("\nA imagem do convite")
+        pasta = arquivos.dentro_da_pasta("cartoes/zz_lem_convite")
+        pasta.mkdir(parents=True, exist_ok=True)
+        import cv2
+        import numpy as np
+        for nome, cor in (("A1_cesta.jpg", (0, 0, 200)), ("A2_festa.jpg", (200, 0, 0))):
+            cv2.imwrite(str(pasta / nome), np.full((800, 600, 3), cor, dtype=np.uint8))
+        for cart in db.scalars(select(Cartao).where(Cartao.crianca_id.in_([a1.id, a2.id]))).all():
+            cart.arquivo = f"cartoes/zz_lem_convite/{a1.codigo if cart.crianca_id == a1.id else a2.codigo}_{cart.tipo}.jpg"
+        db.commit()
+        anonimo = TestClient(app)
+        nome = convite.nome_do_arquivo(dois_dias.id, sabado.id)
+        r = anonimo.get(f"/lembretes/convite/{nome}")
+        verifica("abre sem sessao, com a assinatura certa",
+                 r.status_code == 200 and r.headers["content-type"] == "image/jpeg", str(r.status_code))
+        img = cv2.imdecode(np.frombuffer(r.content, np.uint8), cv2.IMREAD_COLOR) if r.status_code == 200 else None
+        verifica("os dois cartoes ficam lado a lado", img is not None and img.shape[1] > img.shape[0])
+        errado = f"{dois_dias.id}-{sabado.id}-{'0' * 32}.jpg"
+        verifica("assinatura errada recebe 404",
+                 anonimo.get(f"/lembretes/convite/{errado}").status_code == 404)
+        outro = nome.replace(f"{dois_dias.id}-", f"{sem_zap.id}-", 1)
+        verifica("trocar o padrinho no link nao abre a imagem de outro",
+                 anonimo.get(f"/lembretes/convite/{outro}").status_code == 404)
+        r = cc.get(f"/lembretes/previa?edicao_id={edicao.id}&dia_id={sabado.id}&padrinho_id={dois_dias.id}")
+        verifica("a coordenacao ve a previa", r.status_code == 200)
+        verifica("a captacao nao ve a previa", cap.get(
+            f"/lembretes/previa?edicao_id={edicao.id}&dia_id={sabado.id}&padrinho_id={dois_dias.id}"
+        ).status_code == 403)
+        for f in pasta.iterdir():
+            f.unlink()
+        pasta.rmdir()
     finally:
         limpar(db, log_inicial)
         db.close()

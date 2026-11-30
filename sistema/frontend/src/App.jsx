@@ -96,7 +96,7 @@ export default function App() {
               <Route
                 path="/padrinhos/envio-de-cartoes"
                 element={
-                  <RotaProtegida permissao="enviar_cartoes">
+                  <RotaProtegida apenasAdmin>
                     <EnvioCartoes />
                   </RotaProtegida>
                 }

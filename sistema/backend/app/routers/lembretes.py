@@ -21,22 +21,35 @@ Quem entra no lembrete:
   - so crianca que nao desistiu: o convite e para ve-la no evento, e o cartao
     dela nao entra num lembrete de um dia em que ela nao vai estar.
 
-Esta rota so MONTA a lista. O disparo entra quando o CRM estiver ligado.
+O disparo sai pelo BotConversa, do numero do apadrinhamento online
+(servicos/botconversa.py): o modelo "Convite - Padrinhos" e, quando o padrinho
+toca em "Abrir meu cartao!", a imagem com os cartoes (servicos/convite.py),
+servida por um link publico assinado daqui mesmo.
 """
 
 from collections import defaultdict
+from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
+from app.config import config
 from app.database import get_db
-from app.models import Apadrinhamento, Cartao, Crianca, DiaEvento
-from app.schemas.lembretes import CartaoDoLembrete, DiaLembretes, LembretePadrinho
+from app.models import Apadrinhamento, Cartao, Crianca, DiaEvento, EnvioLembrete, Padrinho
+from app.schemas.lembretes import (
+    CartaoDoLembrete,
+    DiaLembretes,
+    FalhaEnvio,
+    LembretePadrinho,
+    PedidoEnvio,
+    PedidoTeste,
+    ResultadoEnvio,
+)
 from app.seguranca.contexto import ContextoAcesso
 from app.seguranca.dependencias import exige_permissao
-from app.servicos import whatsapp
+from app.servicos import arquivos, botconversa, convite, log, whatsapp
 from app.servicos.apadrinhamento import CONFIRMADO
 
 router = APIRouter(prefix="/lembretes", tags=["lembretes"])
@@ -44,38 +57,28 @@ router = APIRouter(prefix="/lembretes", tags=["lembretes"])
 BD = Annotated[Session, Depends(get_db)]
 Enviar = Annotated[ContextoAcesso, Depends(exige_permissao("enviar_cartoes"))]
 
-def _e_coordenacao_geral(ctx: ContextoAcesso, edicao_id: int) -> bool:
-    """Se quem pede e a coordenacao geral do evento nesta edicao.
-
-    So ela, desde 08/10/2026 — nem a coordenacao da captacao. O lembrete sai
-    em nome do evento para todos os padrinhos de uma vez, e quem decide quando
-    e o que vai e quem responde pelo evento inteiro.
-
-    Pelo NOME do perfil, e nao por permissao, como os outros dois lugares do
-    sistema que olham papel em vez de poder (ver PERFIL_COORDENACAO em
-    seeds/perfis_permissoes.py). A coordenacao enxerga a edicao inteira, entao
-    o padrinho aparece sempre com todas as criancas dele — e nunca "pronto"
-    com metade dos cartoes, como pareceria a um comissario.
-    """
-    return ctx.e_coordenacao_geral(edicao_id)
-
-
 def _situacao(faltam: int, whatsapp_valido: bool) -> str:
     if faltam:
         return "em_progresso"
     return "pronto" if whatsapp_valido else "sem_whatsapp"
 
 
-@router.get("", response_model=list[DiaLembretes])
-def listar(edicao_id: int, db: BD, ctx: Enviar):
-    """Os lembretes da edicao, agrupados por dia do evento."""
-    if not _e_coordenacao_geral(ctx, edicao_id):
+def _exige_coordenacao(ctx: ContextoAcesso, edicao_id: int) -> None:
+    """So a administracao geral, desde 30/11/2026 (pedido da Luana).
+
+    Antes era a coordenacao geral do evento. Com o disparo ligado, um clique
+    manda o convite a centenas de padrinhos pelo numero do apadrinhamento
+    online, e ela quis o botao so na mao dela.
+    """
+    if not ctx.admin_geral:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
-            "O envio dos lembretes e da coordenacao geral do evento.",
+            "O envio do convite aos padrinhos e so da administracao geral.",
         )
 
-    apadrinhamentos = db.scalars(
+
+def _apadrinhamentos(db: Session, edicao_id: int, padrinho_id: int | None = None):
+    consulta = (
         select(Apadrinhamento)
         .join(Crianca, Crianca.id == Apadrinhamento.crianca_id)
         .where(Crianca.edicao_id == edicao_id, Crianca.desistiu_em.is_(None), CONFIRMADO)
@@ -84,17 +87,46 @@ def listar(edicao_id: int, db: BD, ctx: Enviar):
             joinedload(Apadrinhamento.padrinho),
         )
         .order_by(Crianca.codigo)
-    ).all()
+    )
+    if padrinho_id is not None:
+        consulta = consulta.where(Apadrinhamento.padrinho_id == padrinho_id)
+    return db.scalars(consulta).all()
 
-    # Os cartoes da edicao inteira numa consulta so, em vez de um por crianca.
-    cartoes = {
-        (crianca_id, tipo): cartao_id
-        for cartao_id, crianca_id, tipo in db.execute(
-            select(Cartao.id, Cartao.crianca_id, Cartao.tipo).where(
+
+def _cartoes(db: Session, edicao_id: int) -> dict[tuple[int, str], Cartao]:
+    """Os cartoes da edicao inteira numa consulta so, em vez de um por crianca."""
+    return {
+        (c.crianca_id, c.tipo): c
+        for c in db.scalars(
+            select(Cartao).where(
                 Cartao.crianca_id.in_(select(Crianca.id).where(Crianca.edicao_id == edicao_id))
             )
         ).all()
     }
+
+
+def _envios(db: Session, edicao_id: int) -> tuple[dict, dict]:
+    """(enviado_em, ultimo_erro) por (padrinho, dia), sem contar os testes."""
+    enviados: dict[tuple[int, int], object] = {}
+    erros: dict[tuple[int, int], str] = {}
+    for e in db.scalars(
+        select(EnvioLembrete)
+        .join(DiaEvento, DiaEvento.id == EnvioLembrete.dia_evento_id)
+        .where(DiaEvento.edicao_id == edicao_id, EnvioLembrete.teste.is_(False))
+        .order_by(EnvioLembrete.id)
+    ).all():
+        chave = (e.padrinho_id, e.dia_evento_id)
+        if e.status == "enviado":
+            enviados.setdefault(chave, e.criado_em)
+        else:
+            erros[chave] = e.erro or "Falhou."
+    return enviados, erros
+
+
+def _montar(db: Session, edicao_id: int, padrinho_id: int | None = None) -> list[DiaLembretes]:
+    apadrinhamentos = _apadrinhamentos(db, edicao_id, padrinho_id)
+    cartoes = _cartoes(db, edicao_id)
+    enviados, erros = _envios(db, edicao_id)
 
     # dia -> padrinho -> [apadrinhamentos]
     grupos: dict[int | None, dict[int, list[Apadrinhamento]]] = defaultdict(
@@ -105,46 +137,52 @@ def listar(edicao_id: int, db: BD, ctx: Enviar):
 
     dias_do_padrinho: dict[int, int] = defaultdict(int)
     for por_padrinho in grupos.values():
-        for padrinho_id in por_padrinho:
-            dias_do_padrinho[padrinho_id] += 1
+        for pid in por_padrinho:
+            dias_do_padrinho[pid] += 1
 
     dias = db.scalars(
         select(DiaEvento).where(DiaEvento.edicao_id == edicao_id).order_by(DiaEvento.data)
     ).all()
 
-    def lembretes(por_padrinho: dict[int, list[Apadrinhamento]]) -> list[LembretePadrinho]:
+    def lembretes(dia_id, por_padrinho: dict[int, list[Apadrinhamento]]) -> list[LembretePadrinho]:
         saida = []
-        for padrinho_id, lista in por_padrinho.items():
+        for pid, lista in por_padrinho.items():
             padrinho = lista[0].padrinho
-            itens = [
-                CartaoDoLembrete(
-                    apadrinhamento_id=a.id,
-                    crianca_id=a.crianca_id,
-                    crianca_codigo=a.crianca.codigo,
-                    crianca_nome=a.crianca.nome,
-                    instituicao_id=a.crianca.instituicao_id,
-                    instituicao=a.crianca.instituicao.nome,
-                    tipo=a.tipo,
-                    cartao_id=cartoes.get((a.crianca_id, a.tipo)),
+            itens = []
+            for a in lista:
+                cartao = cartoes.get((a.crianca_id, a.tipo))
+                itens.append(
+                    CartaoDoLembrete(
+                        apadrinhamento_id=a.id,
+                        crianca_id=a.crianca_id,
+                        crianca_codigo=a.crianca.codigo,
+                        crianca_nome=a.crianca.nome,
+                        instituicao_id=a.crianca.instituicao_id,
+                        instituicao=a.crianca.instituicao.nome,
+                        tipo=a.tipo,
+                        cartao_id=cartao.id if cartao else None,
+                    )
                 )
-                for a in lista
-            ]
             faltam = sum(1 for c in itens if c.cartao_id is None)
             valido = whatsapp.telefone_e164(padrinho.whatsapp) is not None
+            enviado_em = enviados.get((pid, dia_id))
             saida.append(
                 LembretePadrinho(
-                    padrinho_id=padrinho_id,
+                    padrinho_id=pid,
                     padrinho_nome=padrinho.nome,
                     whatsapp=padrinho.whatsapp,
                     whatsapp_valido=valido,
                     cartoes=itens,
                     faltam=faltam,
                     situacao=_situacao(faltam, valido),
-                    outros_dias=dias_do_padrinho[padrinho_id] - 1,
+                    outros_dias=dias_do_padrinho[pid] - 1,
+                    enviado_em=enviado_em,
+                    erro_envio=None if enviado_em else erros.get((pid, dia_id)),
                 )
             )
         return sorted(saida, key=lambda p: p.padrinho_nome.lower())
 
+    ligado = botconversa.configurado()
     # Todo dia da edicao aparece, mesmo sem lembrete nenhum: uma aba que some
     # quando esta vazia faria a pessoa achar que o dia nao existe.
     resposta = [
@@ -152,10 +190,234 @@ def listar(edicao_id: int, db: BD, ctx: Enviar):
             dia_id=d.id,
             data=d.data,
             descricao=d.descricao,
-            padrinhos=lembretes(grupos.get(d.id, {})),
+            padrinhos=lembretes(d.id, grupos.get(d.id, {})),
+            disparo_ligado=ligado,
+            envio_em_lote=ligado and config.em_producao,
         )
         for d in dias
     ]
     if None in grupos:
-        resposta.append(DiaLembretes(padrinhos=lembretes(grupos[None])))
+        resposta.append(DiaLembretes(padrinhos=lembretes(None, grupos[None])))
     return resposta
+
+
+@router.get("", response_model=list[DiaLembretes])
+def listar(edicao_id: int, db: BD, ctx: Enviar):
+    """Os lembretes da edicao, agrupados por dia do evento."""
+    _exige_coordenacao(ctx, edicao_id)
+    return _montar(db, edicao_id)
+
+
+# ---------------------------------------------------------------- o disparo
+
+DIAS_DA_SEMANA = ("Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo")
+MESES = (
+    "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+    "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+)
+
+
+def dia_por_extenso(data: date) -> str:
+    """"Sábado, 5 de dezembro": o formato que a Luana escolheu para o nl_dia.
+
+    Montado a mao, e nao pelo locale do servidor, que pode nem ter o
+    portugues instalado.
+    """
+    return f"{DIAS_DA_SEMANA[data.weekday()]}, {data.day} de {MESES[data.month - 1]}"
+
+
+def _link_do_cartao(padrinho_id: int, dia_id: int) -> str:
+    base = (config.url_publica or "https://acesso.natallumen.com").rstrip("/")
+    nome = convite.nome_do_arquivo(padrinho_id, dia_id)
+    return f"{base}{config.root_path}/lembretes/convite/{nome}"
+
+
+def _do_dia(db: Session, edicao_id: int, dia_id: int, padrinho_id: int) -> tuple[DiaEvento, LembretePadrinho]:
+    dia = db.get(DiaEvento, dia_id)
+    if dia is None or dia.edicao_id != edicao_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Dia do evento nao encontrado.")
+    for d in _montar(db, edicao_id, padrinho_id):
+        if d.dia_id == dia_id:
+            for p in d.padrinhos:
+                if p.padrinho_id == padrinho_id:
+                    return dia, p
+    raise HTTPException(
+        status.HTTP_404_NOT_FOUND, "Este padrinho nao tem crianca apadrinhada neste dia."
+    )
+
+
+def _convite(padrinho_nome: str, dia: DiaEvento, padrinho_id: int, telefone: str) -> botconversa.Convite:
+    nome = padrinho_nome.strip()
+    return botconversa.Convite(
+        telefone=telefone,
+        nome_completo=nome,
+        primeiro_nome=nome.split(" ")[0] if nome else "",
+        dia=dia_por_extenso(dia.data),
+        link_cartao=_link_do_cartao(padrinho_id, dia.id),
+    )
+
+
+def _registrar(db: Session, ctx: ContextoAcesso, padrinho_id: int, dia_id: int, telefone: str,
+               *, teste: bool, contato_id: str | None = None, erro: str | None = None) -> None:
+    db.add(
+        EnvioLembrete(
+            padrinho_id=padrinho_id,
+            dia_evento_id=dia_id,
+            telefone=telefone,
+            status="falhou" if erro else "enviado",
+            erro=erro,
+            contato_id=contato_id,
+            teste=teste,
+            enviado_por=ctx.usuario.id,
+        )
+    )
+
+
+@router.post("/enviar", response_model=ResultadoEnvio)
+def enviar(pedido: PedidoEnvio, db: BD, ctx: Enviar):
+    """Manda o convite aos padrinhos do pedido, num dia.
+
+    So sai para quem esta PRONTO e ainda nao recebeu: a lista e refeita aqui,
+    e nao lida da tela, porque entre carregar e clicar um cartao pode ter sido
+    trocado. Clicar duas vezes nao manda duas vezes.
+
+    Cada padrinho e gravado na hora (commit um a um): se a conexao cair no
+    meio, quem ja recebeu continua marcado.
+    """
+    _exige_coordenacao(ctx, pedido.edicao_id)
+    if not botconversa.configurado():
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "O envio pelo BotConversa nao esta configurado no servidor.",
+        )
+    if not config.em_producao:
+        # A base daqui e uma copia da producao, com os telefones de verdade.
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Fora da producao o envio aos padrinhos fica desligado. Use o teste para o seu numero.",
+        )
+    dia = db.get(DiaEvento, pedido.dia_id)
+    if dia is None or dia.edicao_id != pedido.edicao_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Dia do evento nao encontrado.")
+    if len(pedido.padrinho_ids) > 25:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "No maximo 25 por pedido.")
+
+    do_dia = next((d for d in _montar(db, pedido.edicao_id) if d.dia_id == dia.id), None)
+    por_id = {p.padrinho_id: p for p in (do_dia.padrinhos if do_dia else [])}
+
+    resultado = ResultadoEnvio(enviados=[], falhas=[], pulados=[])
+    for pid in dict.fromkeys(pedido.padrinho_ids):
+        p = por_id.get(pid)
+        if p is None or p.situacao != "pronto" or p.enviado_em:
+            resultado.pulados.append(pid)
+            continue
+        telefone = whatsapp.telefone_e164(p.whatsapp)
+        try:
+            contato_id = botconversa.enviar(_convite(p.padrinho_nome, dia, pid, telefone))
+        except botconversa.ErroBotConversa as e:
+            _registrar(db, ctx, pid, dia.id, telefone, teste=False, erro=e.mensagem)
+            db.commit()
+            resultado.falhas.append(
+                FalhaEnvio(padrinho_id=pid, padrinho_nome=p.padrinho_nome, erro=e.mensagem)
+            )
+            continue
+        _registrar(db, ctx, pid, dia.id, telefone, teste=False, contato_id=contato_id)
+        db.commit()
+        resultado.enviados.append(pid)
+
+    if resultado.enviados:
+        log.registrar(
+            db, "lembrete_enviado", usuario_id=ctx.usuario.id, tabela="dias_evento",
+            registro_id=dia.id, detalhes={"padrinhos": resultado.enviados},
+        )
+        db.commit()
+    return resultado
+
+
+@router.post("/teste")
+def testar(pedido: PedidoTeste, db: BD, ctx: Enviar):
+    """Manda o convite deste padrinho para o numero de quem testa.
+
+    Vai o nome, o dia e os cartoes do padrinho, exatamente como ele receberia,
+    mas para outro numero: e o jeito de ver a mensagem de verdade sem inventar
+    apadrinhamento na producao. Nao marca o padrinho como enviado.
+    """
+    _exige_coordenacao(ctx, pedido.edicao_id)
+    if not botconversa.configurado():
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "O envio pelo BotConversa nao esta configurado no servidor.",
+        )
+    telefone = whatsapp.telefone_e164(pedido.telefone)
+    if telefone is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Esse numero nao parece um WhatsApp.")
+    dia, p = _do_dia(db, pedido.edicao_id, pedido.dia_id, pedido.padrinho_id)
+    if p.faltam == len(p.cartoes):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "Nenhum cartao deste padrinho subiu ainda."
+        )
+    try:
+        contato_id = botconversa.enviar(_convite(p.padrinho_nome, dia, p.padrinho_id, telefone))
+    except botconversa.ErroBotConversa as e:
+        _registrar(db, ctx, p.padrinho_id, dia.id, telefone, teste=True, erro=e.mensagem)
+        db.commit()
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, e.mensagem)
+    _registrar(db, ctx, p.padrinho_id, dia.id, telefone, teste=True, contato_id=contato_id)
+    db.commit()
+    return {"ok": True}
+
+
+# ------------------------------------------------------------ a imagem
+
+
+def _imagem(db: Session, padrinho_id: int, dia_id: int) -> bytes:
+    """Os cartoes deste padrinho neste dia, montados numa imagem so."""
+    padrinho = db.get(Padrinho, padrinho_id)
+    dia = db.get(DiaEvento, dia_id)
+    if padrinho is None or dia is None or padrinho.edicao_id != dia.edicao_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    cartoes = _cartoes(db, dia.edicao_id)
+    caminhos = []
+    for a in _apadrinhamentos(db, dia.edicao_id, padrinho_id):
+        if a.crianca.dia_evento_id != dia_id:
+            continue
+        cartao = cartoes.get((a.crianca_id, a.tipo))
+        if cartao is None:
+            continue
+        try:
+            caminhos.append(str(arquivos.dentro_da_pasta(cartao.arquivo)))
+        except ValueError:
+            continue
+    try:
+        return convite.montar(caminhos)
+    except ValueError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nenhum cartao para mostrar.")
+
+
+@router.get("/previa")
+def previa(edicao_id: int, dia_id: int, padrinho_id: int, db: BD, ctx: Enviar):
+    """A imagem que o padrinho vai receber, para a coordenacao conferir."""
+    _exige_coordenacao(ctx, edicao_id)
+    return Response(
+        _imagem(db, padrinho_id, dia_id),
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
+@router.get("/convite/{nome}")
+def convite_publicado(nome: str, db: BD):
+    """A imagem do convite, SEM sessao: e o BotConversa quem baixa.
+
+    So abre com a assinatura certa no nome (servicos/convite.py). E montada na
+    hora, com os cartoes subidos neste momento.
+    """
+    lido = convite.ler_nome(nome)
+    if lido is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    return Response(
+        _imagem(db, *lido),
+        media_type="image/jpeg",
+        # E imagem de crianca: nada de cache compartilhado no caminho.
+        headers={"Cache-Control": "private, no-store"},
+    )

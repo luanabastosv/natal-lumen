@@ -364,3 +364,44 @@ class EnvioCartao(Base):
     )
 
     apadrinhamento: Mapped["Apadrinhamento"] = relationship(back_populates="envios")
+
+
+class EnvioLembrete(Base):
+    """Cada tentativa de mandar o convite do evento ("Convite - Padrinhos").
+
+    O convite e por padrinho E por dia: quem tem criancas no sabado e no
+    domingo recebe dois. Sai pelo BotConversa (servicos/botconversa.py), do
+    numero do apadrinhamento online, e leva a imagem com os cartoes das
+    criancas daquele dia.
+
+    Uma linha por TENTATIVA, como em envios_cartao: o que falhou fica, para se
+    saber quem ficou sem receber e por que. `teste` marca o envio que foi para o
+    numero de quem testou, e nao para o padrinho: ele nao conta como enviado.
+    """
+
+    __tablename__ = "envios_lembrete"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('enviado', 'falhou')", name="ck_envios_lembrete_status"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    padrinho_id: Mapped[int] = mapped_column(
+        ForeignKey("padrinhos.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    dia_evento_id: Mapped[int] = mapped_column(
+        ForeignKey("dias_evento.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    # Para onde foi, copiado no envio (no teste, o numero de quem testou).
+    telefone: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False)
+    erro: Mapped[str | None] = mapped_column(Text)
+    # Id do contato no BotConversa.
+    contato_id: Mapped[str | None] = mapped_column(String(40))
+    teste: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+
+    criado_em: Mapped[CriadoEm]
+    enviado_por: Mapped[int | None] = mapped_column(
+        ForeignKey("usuarios.id", ondelete="SET NULL")
+    )

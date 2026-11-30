@@ -122,6 +122,22 @@ class Config(BaseSettings):
     # conferido pelo botao "Conferir pagamento" (ou sozinho, pela tela).
     url_publica: str = ""
 
+    # --- BotConversa (convite do evento) ---
+    # O numero do apadrinhamento online esta no BotConversa, na API oficial da
+    # Meta. O convite da semana do evento sai por ele: o sistema preenche os
+    # campos do contato e dispara o fluxo. Vazio = o botao de envio fica
+    # desligado. Passo a passo: docs/LEMBRETE_DO_EVENTO.md
+    botconversa_api_key: str = ""
+    botconversa_fluxo_convite: int = 0
+    # Ids dos campos personalizados (Configuracoes -> Campos -> Campos do
+    # Usuario). O fluxo le cada um pelo nome; aqui vai o id, que e o que a API
+    # pede para gravar.
+    botconversa_campo_nome: int = 0
+    botconversa_campo_dia: int = 0
+    botconversa_campo_cartao: int = 0
+    botconversa_campo_id: int = 0
+    botconversa_timeout_s: float = 20.0
+
     # --- Check-in ---
     # Liga o check-in em qualquer dia, para TODO perfil que faz check-in (o
     # monitor incluido): e para ver e ajustar a tela antes do evento. Liga-se
@@ -137,6 +153,18 @@ class Config(BaseSettings):
     def whatsapp_ligado(self) -> bool:
         """So envia se as duas credenciais estiverem preenchidas."""
         return bool(self.whatsapp_token and self.whatsapp_phone_number_id)
+
+    @property
+    def botconversa_ligado(self) -> bool:
+        """Tem tudo o que o convite precisa para sair pelo BotConversa."""
+        return bool(
+            self.botconversa_api_key
+            and self.botconversa_fluxo_convite
+            and self.botconversa_campo_nome
+            and self.botconversa_campo_dia
+            and self.botconversa_campo_cartao
+            and self.botconversa_campo_id
+        )
 
     @property
     def checkin_liberado(self) -> bool:

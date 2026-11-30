@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Rabisco from "../components/core/Rabisco.jsx";
 import Button from "../components/core/Button.jsx";
-import { Selecao } from "../components/core/Campo.jsx";
+import { Entrada, Selecao } from "../components/core/Campo.jsx";
 import FaixaDeAbas from "../components/core/FaixaDeAbas.jsx";
 import MenuAcoes from "../components/core/MenuAcoes.jsx";
 import Carregando from "../components/feedback/Carregando.jsx";
@@ -11,7 +11,12 @@ import Mensagem from "../components/feedback/Mensagem.jsx";
 import Modal from "../components/feedback/Modal.jsx";
 import { useSessao } from "../contexts/useSessao.js";
 import useTelaEstreita from "../hooks/useTelaEstreita.js";
-import { listarLembretes } from "../services/lembretes.js";
+import {
+  enderecoDaPrevia,
+  enviarLembretes,
+  listarLembretes,
+  testarLembrete,
+} from "../services/lembretes.js";
 import { rotuloDia } from "../utils/dinheiro.js";
 import { tomDoDia } from "../utils/dias.js";
 
@@ -27,20 +32,41 @@ function diaPorExtenso(iso) {
   });
 }
 
-/** O texto do lembrete, como o padrinho vai le-lo.
+/** "Sábado, 5 de dezembro": o mesmo formato que o servidor grava no nl_dia. */
+function diaDoConvite(iso) {
+  const texto = diaPorExtenso(iso).replace("-feira", "");
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+/** O texto do convite, como o padrinho vai le-lo.
  *
- *  E o rascunho do modelo que vai para a aprovacao da Meta (ver
- *  docs/LEMBRETE_DO_EVENTO.md). O mesmo texto para todo mundo: a ultima frase
- *  e que explica a quem recebe duas mensagens por que recebeu duas — uma por
- *  dia, cada uma com os cartoes das criancas daquele dia.
+ *  E o modelo "Convite Padrinhos 2026" do BotConversa, na voz da crianca. O
+ *  que muda de padrinho para padrinho e o nome e o dia; o botao "Abrir meu
+ *  cartão!" traz a imagem com os cartoes (ver docs/LEMBRETE_DO_EVENTO.md).
  */
 function textoDoLembrete(nome, data) {
   return [
-    `Olá, ${nome}!`,
-    `O Natal Lumen está chegando, e queremos muito você com a gente no ${diaPorExtenso(data)}.`,
-    "Os cartões abaixo foram escritos pelas crianças que você apadrinhou e que estarão no evento neste dia.",
-    "Apadrinhou crianças que vão em outro dia do evento? Você vai receber outra mensagem, com os cartões delas.",
+    `Querido(a) ${nome}, meu padrinho de Natal! ✨❤️`,
+    "Fiz um cartão especial para você! Toque no botão aqui embaixo para abrir 🎁",
+    "Obrigado por me apadrinhar! Vem me conhecer, buscar o seu presente e viver comigo esse encontro com Jesus nos que mais precisam?",
+    `📅 ${diaDoConvite(data)}\n🕗 8h às 16h\n📍 Colégio Christus, Barão de Studart (Rua Silva Paulet, 1655)`,
+    "Seu afilhado(a) de Natal ❤️",
+    "[ Abrir meu cartão! ]",
   ].join("\n\n");
+}
+
+// Quantos padrinhos por pedido ao servidor. Pouco de proposito: cada um sao
+// seis chamadas ao BotConversa, e assim a tela mostra o andamento e nenhum
+// pedido estoura o tempo limite.
+const POR_PEDIDO = 5;
+const CHAVE_TELEFONE = "nl_telefone_teste";
+
+function telefoneGuardado() {
+  try {
+    return localStorage.getItem(CHAVE_TELEFONE) ?? "";
+  } catch {
+    return "";
+  }
 }
 
 /* A ordem e a da lista: quem ja pode sair vem primeiro, e o que ainda depende
@@ -75,6 +101,17 @@ export default function EnvioCartoes() {
   const [erro, definirErro] = useState("");
   // O dia cuja mensagem esta aberta na janela. Fora dela, null.
   const [mensagemDe, definirMensagemDe] = useState(null);
+  // O envio em lote: confirmar -> andamento -> resultado.
+  const [confirmando, definirConfirmando] = useState(false);
+  const [andamento, definirAndamento] = useState(null);
+  const [resultado, definirResultado] = useState(null);
+  // O padrinho cuja imagem esta aberta, e o do teste.
+  const [previaDe, definirPreviaDe] = useState(null);
+  const [testeDe, definirTesteDe] = useState(null);
+  const [telefoneTeste, definirTelefoneTeste] = useState(telefoneGuardado);
+  const [testando, definirTestando] = useState(false);
+  const [erroTeste, definirErroTeste] = useState("");
+  const [testeOk, definirTesteOk] = useState(false);
 
   const buscar = useCallback(async () => {
     definirErro("");
@@ -117,6 +154,52 @@ export default function EnvioCartoes() {
     (p) => !instituicao || p.cartoes.some((c) => String(c.instituicao_id) === instituicao),
   );
   const contagem = (s) => daInstituicao.filter((p) => p.situacao === s).length;
+  const aEnviar = daInstituicao.filter((p) => p.situacao === "pronto" && !p.enviado_em);
+  const jaEnviados = daInstituicao.filter((p) => p.enviado_em).length;
+  const disparoLigado = Boolean(dia?.disparo_ligado);
+  // O lote so vale na producao; aqui no computador de testes, so o teste.
+  const emLote = Boolean(dia?.envio_em_lote);
+
+  async function enviarTodos() {
+    const ids = aEnviar.map((p) => p.padrinho_id);
+    definirConfirmando(false);
+    definirAndamento({ feitos: 0, total: ids.length });
+    const soma = { enviados: 0, falhas: [], pulados: 0 };
+    try {
+      for (let i = 0; i < ids.length; i += POR_PEDIDO) {
+        const r = await enviarLembretes(edicaoAtiva, dia.dia_id, ids.slice(i, i + POR_PEDIDO));
+        soma.enviados += r.enviados.length;
+        soma.falhas.push(...r.falhas);
+        soma.pulados += r.pulados.length;
+        definirAndamento({ feitos: Math.min(i + POR_PEDIDO, ids.length), total: ids.length });
+      }
+    } catch (e) {
+      soma.interrompido = e.message;
+    } finally {
+      definirAndamento(null);
+      definirResultado(soma);
+      buscar();
+    }
+  }
+
+  async function enviarTeste(e) {
+    e.preventDefault();
+    definirErroTeste("");
+    definirTestando(true);
+    try {
+      await testarLembrete(edicaoAtiva, dia.dia_id, testeDe.padrinho_id, telefoneTeste);
+      try {
+        localStorage.setItem(CHAVE_TELEFONE, telefoneTeste);
+      } catch {
+        // Sem armazenamento, a pessoa so digita de novo da proxima vez.
+      }
+      definirTesteOk(true);
+    } catch (erro) {
+      definirErroTeste(erro.message);
+    } finally {
+      definirTestando(false);
+    }
+  }
   const linhas = daInstituicao
     .filter((p) => !situacao || p.situacao === situacao)
     .sort((a, b) => SITUACOES[a.situacao].ordem - SITUACOES[b.situacao].ordem);
@@ -215,15 +298,27 @@ export default function EnvioCartoes() {
                     {contagem(id)} {s.plural}
                   </span>
                 ))}
+              {!semDia && jaEnviados > 0 && (
+                <span className="etiqueta etiqueta--neutra">{jaEnviados} já receberam</span>
+              )}
 
               {!semDia && (
                 <div className="barra-acoes__ponta">
                   <Button
                     size="sm"
-                    disabled
-                    titulo="O disparo entra quando o sistema for conectado ao CRM."
+                    disabled={!emLote || aEnviar.length === 0 || Boolean(andamento)}
+                    titulo={
+                      emLote
+                        ? undefined
+                        : disparoLigado
+                          ? "Fora da produção o envio aos padrinhos fica desligado. Use “Enviar teste para mim” no menu de cada padrinho."
+                          : "O envio pelo BotConversa não está configurado neste servidor."
+                    }
+                    onClick={() => definirConfirmando(true)}
                   >
-                    Enviar aos {contagem("pronto")} prontos
+                    {andamento
+                      ? `Enviando ${andamento.feitos} de ${andamento.total}...`
+                      : `Enviar aos ${aEnviar.length} prontos`}
                   </Button>
                 </div>
               )}
@@ -260,6 +355,7 @@ export default function EnvioCartoes() {
                     <col style={{ width: estreita ? 68 : 80 }} />
                     {!estreita && <col />}
                     {!semDia && <col style={{ width: estreita ? 112 : 120 }} />}
+                    {!semDia && <col style={{ width: 44 }} />}
                   </colgroup>
                   <thead>
                     <tr>
@@ -268,6 +364,7 @@ export default function EnvioCartoes() {
                       <th title="Cartões já subidos, do total deste dia">Cartões</th>
                       {!estreita && <th>Falta</th>}
                       {!semDia && <th>Situação</th>}
+                      {!semDia && <th aria-label="Ações" />}
                     </tr>
                   </thead>
                   <tbody>
@@ -301,9 +398,53 @@ export default function EnvioCartoes() {
                           {!estreita && <td className="lembrete__falta">{falta || "—"}</td>}
                           {!semDia && (
                             <td>
-                              <span className={`etiqueta ${SITUACOES[p.situacao].classe}`}>
-                                {SITUACOES[p.situacao].rotulo}
-                              </span>
+                              {p.enviado_em ? (
+                                <span
+                                  className="etiqueta etiqueta--neutra"
+                                  title={`Convite enviado em ${new Date(p.enviado_em).toLocaleString("pt-BR")}`}
+                                >
+                                  Enviado
+                                </span>
+                              ) : p.erro_envio ? (
+                                <span className="etiqueta etiqueta--parado" title={p.erro_envio}>
+                                  Falhou
+                                </span>
+                              ) : (
+                                <span className={`etiqueta ${SITUACOES[p.situacao].classe}`}>
+                                  {SITUACOES[p.situacao].rotulo}
+                                </span>
+                              )}
+                            </td>
+                          )}
+                          {!semDia && (
+                            <td>
+                              <MenuAcoes
+                                titulo={`Ações de ${p.padrinho_nome}`}
+                                itens={[
+                                  p.faltam < p.cartoes.length && {
+                                    rotulo: "Ver imagem dos cartões",
+                                    aoEscolher: () => definirPreviaDe(p),
+                                  },
+                                  disparoLigado &&
+                                    p.faltam < p.cartoes.length && {
+                                      rotulo: "Enviar teste para mim",
+                                      aoEscolher: () => {
+                                        definirErroTeste("");
+                                        definirTesteOk(false);
+                                        definirTesteDe(p);
+                                      },
+                                    },
+                                  p.erro_envio && {
+                                    rotulo: "Ver o erro",
+                                    aoEscolher: () =>
+                                      definirResultado({
+                                        enviados: 0,
+                                        pulados: 0,
+                                        falhas: [{ padrinho_id: p.padrinho_id, padrinho_nome: p.padrinho_nome, erro: p.erro_envio }],
+                                      }),
+                                  },
+                                ]}
+                              />
                             </td>
                           )}
                         </tr>
@@ -329,9 +470,135 @@ export default function EnvioCartoes() {
                 )}
               </p>
               <p className="campo__dica">
-                Rascunho do modelo que vai para a aprovação da Meta. Os cartões seguem junto,
-                como imagens. O disparo entra quando o sistema for conectado ao CRM.
+                Sai do número do apadrinhamento online, pelo BotConversa. Quando o padrinho toca em
+                "Abrir meu cartão!", chega a imagem com os cartões das crianças dele neste dia, e
+                depois "Te espero lá! 🥰".
               </p>
+            </Modal>
+          )}
+
+          {confirmando && (
+            <Modal
+              rotulo="Enviar convite"
+              titulo={rotuloDia(dia.data, dia.descricao)}
+              aoFechar={() => definirConfirmando(false)}
+              rodape={
+                <>
+                  <Button variant="ghost" onClick={() => definirConfirmando(false)}>
+                    Cancelar
+                  </Button>
+                  <Button onClick={enviarTodos}>Enviar a {aEnviar.length}</Button>
+                </>
+              }
+            >
+              <p>
+                O convite vai para <strong>{aEnviar.length} padrinho(s)</strong> deste dia
+                {instituicao ? ", só da instituição escolhida" : ""}, pelo WhatsApp do
+                apadrinhamento online.
+              </p>
+              <p className="campo__dica">
+                Não dá para desfazer depois de enviado. Quem já recebeu não recebe de novo. Deixe
+                esta tela aberta até terminar.
+              </p>
+            </Modal>
+          )}
+
+          {resultado && (
+            <Modal
+              rotulo="Envio do convite"
+              titulo={
+                resultado.enviados
+                  ? `${resultado.enviados} convite(s) enviado(s)`
+                  : resultado.falhas.length
+                    ? "Não foi enviado"
+                    : "Nada enviado"
+              }
+              aoFechar={() => definirResultado(null)}
+            >
+              {resultado.interrompido && (
+                <Mensagem tipo="erro">
+                  O envio parou no meio: {resultado.interrompido} Recarregue e envie de novo: quem
+                  já recebeu não recebe outra vez.
+                </Mensagem>
+              )}
+              {resultado.pulados > 0 && (
+                <p className="campo__dica">
+                  {resultado.pulados} pulado(s): já tinham recebido ou deixaram de estar prontos.
+                </p>
+              )}
+              {resultado.falhas.length > 0 && (
+                <>
+                  <p>Não chegou a sair para:</p>
+                  <ul>
+                    {resultado.falhas.map((f) => (
+                      <li key={f.padrinho_id}>
+                        <strong>{f.padrinho_nome}</strong>: {f.erro}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="campo__dica">
+                    Corrija o que for preciso (o número na ficha do padrinho, por exemplo) e clique
+                    em enviar de novo: só sai para quem ainda não recebeu.
+                  </p>
+                </>
+              )}
+            </Modal>
+          )}
+
+          {previaDe && (
+            <Modal
+              rotulo="Imagem do convite"
+              titulo={previaDe.padrinho_nome}
+              tamanho="largo"
+              aoFechar={() => definirPreviaDe(null)}
+            >
+              <img
+                src={enderecoDaPrevia(edicaoAtiva, dia.dia_id, previaDe.padrinho_id)}
+                alt={`Cartões das crianças de ${previaDe.padrinho_nome}`}
+                style={{ width: "100%", height: "auto", borderRadius: "var(--radius-2, 8px)" }}
+              />
+              <p className="campo__dica">
+                É esta imagem que chega quando o padrinho toca em "Abrir meu cartão!".
+                {previaDe.faltam > 0 && ` Ainda faltam ${previaDe.faltam} cartão(ões), que não aparecem aqui.`}
+              </p>
+            </Modal>
+          )}
+
+          {testeDe && (
+            <Modal
+              rotulo="Enviar teste"
+              titulo={testeDe.padrinho_nome}
+              aoFechar={() => definirTesteDe(null)}
+            >
+              {testeOk ? (
+                <>
+                  <Mensagem tipo="sucesso">
+                    Enviado para {telefoneTeste}. Toque em "Abrir meu cartão!" para ver a imagem.
+                  </Mensagem>
+                  <p className="campo__dica">O padrinho não recebeu nada, e continua como estava.</p>
+                </>
+              ) : (
+                <form onSubmit={enviarTeste}>
+                  <p>
+                    O convite deste padrinho, com o nome, o dia e os cartões dele, vai para o
+                    <strong> seu</strong> WhatsApp. Ele não recebe nada.
+                  </p>
+                  <Entrada
+                    rotulo="Seu WhatsApp"
+                    tipo="tel"
+                    value={telefoneTeste}
+                    onChange={(e) => definirTelefoneTeste(e.target.value)}
+                    placeholder="(85) 99999-9999"
+                    obrigatorio
+                  />
+                  <Mensagem tipo="erro">{erroTeste}</Mensagem>
+                  <div className="barra-acoes">
+                    <Button type="submit" carregando={testando}>
+                      Enviar teste
+                    </Button>
+                  </div>
+                </form>
+              )}
             </Modal>
           )}
         </>

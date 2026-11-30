@@ -39,9 +39,6 @@ import { rotuloDoPerfil } from "../components/dados/perfis.js";
 import { dinheiro } from "../utils/dinheiro.js";
 
 const POR_PAGINA = 100;
-// O nome do perfil na base. Se for renomeado la, mude aqui e em
-// PERFIL_COORDENACAO (backend/app/seeds/perfis_permissoes.py).
-const PERFIL_COORDENACAO = "Coordenacao";
 // Duas coisas que a conta de dependencias nao diz sozinha, e que mudam a
 // decisao de quem clica: a crianca NAO cai (e ela volta a ficar disponivel,
 // que e justamente o motivo de apagar um padrinho criado por engano), e o
@@ -121,14 +118,11 @@ export default function Padrinhos() {
   // JA PAGO. Coordenacao e administracao geral — quem capta corrige o que
   // acabou de digitar, mas nao desfaz o que ja virou numero e dinheiro.
   const podeExcluir = pode("excluir_padrinhos");
-  // O envio dos lembretes e so da coordenacao geral do evento (e da
-  // administracao geral) — nem a coordenacao da captacao. O backend confere de
-  // novo, pelo mesmo perfil: ver routers/lembretes.py.
-  const podeEnviarCartoes =
-    Boolean(usuario?.admin_geral) || vinculoAtivo?.perfil === PERFIL_COORDENACAO;
-  // Desligado por enquanto, a pedido da coordenacao (12/10/2026): o botao
-  // aparece apagado. Para religar, troque para true.
-  const envioDeCartoesLigado = false;
+  // O envio do convite aos padrinhos e so da administracao geral, desde
+  // 30/11/2026 (pedido da Luana): sai em nome do evento para centenas de
+  // padrinhos de uma vez. O backend confere de novo: ver routers/lembretes.py.
+  const podeEnviarCartoes = Boolean(usuario?.admin_geral);
+  const envioDeCartoesLigado = true;
 
   // A exclusao em curso: { registro, dependencias, erro, apagando }. Fora dela,
   // null. Igual ao das outras telas que apagam cadastro — ver Instituicoes.

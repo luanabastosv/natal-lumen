@@ -72,41 +72,56 @@ inteira. A trava é do backend (`routers/lembretes.py`), não só do botão.
 
 ## A mensagem
 
-Rascunho do modelo que vai para a aprovação da Meta. O mesmo texto para
-todos; o que muda é o nome e o dia:
+Sai do **número do apadrinhamento online**, que está no **BotConversa** (API
+oficial da Meta). É o modelo **"Convite Padrinhos 2026"** (categoria
+Utilidade), na voz da criança:
 
-> Olá, **{{1}}**!
+> Querido(a) **{nl_nome}**, meu padrinho de Natal! ✨❤️
 >
-> O Natal Lumen está chegando, e queremos muito você com a gente no **{{2}}**.
+> **Fiz um cartão especial para você!** Toque no botão aqui embaixo para abrir 🎁
 >
-> Os cartões abaixo foram escritos pelas crianças que você apadrinhou e que
-> estarão no evento neste dia.
+> Obrigado por me apadrinhar! Vem me conhecer, buscar o seu presente e viver
+> comigo esse encontro com Jesus nos que mais precisam?
 >
-> Apadrinhou crianças que vão em outro dia do evento? Você vai receber outra
-> mensagem, com os cartões delas.
+> 📅 **{nl_dia}**
+> 🕗 8h às 16h
+> 📍 Colégio Christus, Barão de Studart (Rua Silva Paulet, 1655)
+>
+> Seu afilhado(a) de Natal ❤️
+>
+> *Natal Lumen 2026* · [ Abrir meu cartão! ]
 
-- `{{1}}` — primeiro nome do padrinho;
-- `{{2}}` — o dia por extenso: "sábado, 19 de dezembro".
+Quando o padrinho toca no botão, chega **uma imagem com os cartões das
+crianças dele naquele dia** e depois "Te espero lá! 🥰". O texto pode chegar
+antes da imagem, e a Luana decidiu deixar assim.
 
-A última frase vai para todo mundo de propósito: um modelo da Meta não tem
-frase condicional, e para quem recebe uma mensagem só ela não atrapalha.
+## Como o envio funciona
 
-A tela mostra o texto pelos **três pontinhos na aba de cada dia → "Ver mensagem"**, numa janela, já com o dia daquela aba.
+No BotConversa (montado em 30/11/2026):
 
-**Ainda em aberto:** horário e local do evento, se entram no texto.
+- **Campos do Usuário:** `nl_nome` (o primeiro nome do NOSSO cadastro, nunca o
+  do perfil do WhatsApp), `nl_dia` ("Sábado, 5 de dezembro"), `nl_cartao` (o
+  link da imagem) e `nl_id` (o id do próprio contato).
+- **Fluxo "Convite Padrinhos 2026":** o modelo, depois o botão "Abrir meu
+  cartão!", depois um bloco Integração (webhook POST para
+  `https://backend.botconversa.com.br/api/v1/webhook/subscriber/{nl_id}/send_message/`,
+  com o cabeçalho `API-KEY` e o corpo `{"type": "file", "value": "{nl_cartao}"}`),
+  depois o texto. O "Testar Requisição" do editor roda sem contato e deixa as
+  variáveis vazias, então teste rodando o fluxo de verdade.
 
-## O que falta: o disparo
+No sistema (`routers/lembretes.py`, `servicos/botconversa.py`,
+`servicos/convite.py`): para cada padrinho pronto, ele acha ou cria o contato
+pelo telefone, grava os quatro campos e dispara o fluxo. A imagem é montada na
+hora, servida em `/lembretes/convite/{padrinho}-{dia}-{assinatura}.jpg`. O
+link não tem sessão, porque é o BotConversa que baixa, e só abre com a
+assinatura certa. Cada tentativa fica em `envios_lembrete`; quem já recebeu
+não recebe de novo.
 
-A tela já mostra quem está pronto, mas o botão **"Enviar aos N prontos"** está
-desligado. Ele entra quando o sistema for ligado ao CRM, para a conversa com o
-padrinho nascer lá. Decidido até agora:
+Na tela: **"Enviar aos N prontos"** (só na produção, porque a base do
+computador de testes é uma cópia com os telefones reais) e, no menu de cada
+padrinho, **"Ver imagem dos cartões"** e **"Enviar teste para mim"**, que manda
+o convite daquele padrinho para o seu número, sem marcar nada.
 
-- o WhatsApp da Lumen está na **API oficial da Meta**: mensagem que nós
-  iniciamos só sai por **modelo aprovado**;
-- o padrinho recebe **uma mensagem e todos os cartões** do dia. O formato mais
-  próximo disso na API oficial é o **carrossel** (até 10 cartões por
-  mensagem); a outra opção é um modelo por cartão. Fica decidido junto com o
-  CRM, porque depende do que a API dele aceita.
-
-Falta saber: qual é o CRM, se a API dele manda modelo com imagem (e
-carrossel), e de quem é a conta do WhatsApp no Gerenciador de Negócios da Meta.
+Configuração no `.env`: `BOTCONVERSA_API_KEY`, `BOTCONVERSA_FLUXO_CONVITE`
+(9424290) e `BOTCONVERSA_CAMPO_NOME`, `_DIA`, `_CARTAO` e `_ID` (os ids dos
+campos, que a API lista em `/custom_fields/`).
