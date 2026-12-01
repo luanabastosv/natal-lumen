@@ -27,8 +27,7 @@ body.checkin-corpo {
 
 /* ---------- o topo ----------
    Mobile first: tudo (topo, perguntas e botao) cabe numa tela de celular,
-   sem rolar. Por isso o topo e curto: so o titulo e uma linha de apoio. A
-   marca fica embaixo do botao, como assinatura. */
+   sem rolar. O topo tem a Estrelinha, o titulo e uma linha de apoio. */
 /* O azul cresce e fica com a sobra da tela: a folha branca embaixo tem so a
    altura das perguntas, sem espaco vazio no fim. */
 .checkin__cabeca {
@@ -62,7 +61,7 @@ body.checkin-corpo {
 /* No topo, a Estrelinha cresce com a sobra da tela (mais alta, maior) e
    encolhe ate sumir no celular baixinho, para nada precisar de rolagem. */
 .checkin__cabeca .checkin__mascote {
-  width: clamp(0px, calc(100dvh - 600px), 130px);
+  width: clamp(0px, calc(100dvh - 575px), 130px);
   margin-bottom: 4px;
 }
 
@@ -87,7 +86,7 @@ body.checkin-corpo {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 16px 20px calc(10px + env(safe-area-inset-bottom));
+  padding: 16px 20px calc(16px + env(safe-area-inset-bottom));
   border-radius: 24px 24px 0 0;
   background: var(--white);
   color: var(--navy-700);
@@ -237,26 +236,6 @@ legend.checkin__rotulo {
 .checkin__botao:focus-visible {
   outline: 3px solid var(--navy-300);
   outline-offset: 3px;
-}
-
-/* A marca, pequena, embaixo do botao. */
-.checkin__assinatura {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  margin-top: 2px;
-  color: var(--navy-700);
-}
-
-.checkin__assinatura img {
-  width: 26px;
-}
-
-.checkin__assinatura span {
-  font-family: var(--font-display);
-  font-size: 22px;
-  line-height: 1;
 }
 
 /* ---------- QR que nao existe ---------- */

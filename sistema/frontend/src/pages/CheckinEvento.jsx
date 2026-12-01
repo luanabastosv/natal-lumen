@@ -268,12 +268,6 @@ export default function CheckinEvento() {
         <button type="submit" className="checkin__botao" disabled={enviando}>
           {enviando ? "Enviando..." : "Fazer check-in"}
         </button>
-
-        {/* A marca embaixo, como uma assinatura: o topo fica so com o convite. */}
-        <div className="checkin__assinatura" aria-label="Natal Lumen">
-          <img src={MASCOTE} alt="" />
-          <span>natal lumen</span>
-        </div>
       </form>
     </div>
   );
