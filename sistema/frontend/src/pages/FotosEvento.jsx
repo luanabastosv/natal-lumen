@@ -12,12 +12,13 @@ const dorme = (ms) => new Promise((r) => setTimeout(r, ms));
  *  (o WhatsApp do Apadrinhamento On-line) e ver as fotos.
  *
  * Nao pergunta nada: o contato da pessoa ja ficou no credenciamento, pelo QR
- * Code da entrada (ver Credenciamento.jsx). Fora da sessao, como um chat: as
- * falas aparecem uma a uma e os botoes ficam embaixo.
+ * Code da entrada (ver CheckinEvento.jsx). Fora da sessao. Abre na tela de
+ * entrada (a Estrelinha, a marca e "Acessar minhas fotos"); o toque comeca o
+ * chat, com as falas uma a uma e os botoes embaixo.
  */
 export default function FotosEvento() {
   const { codigo } = useParams();
-  const [fase, definirFase] = useState("carregando"); // carregando | conversa | botoes | invalido
+  const [fase, definirFase] = useState("carregando"); // carregando | inicio | conversa | botoes | invalido | erro
   const [dados, definirDados] = useState(null);
   const [falas, definirFalas] = useState([]);
   const [digitando, definirDigitando] = useState(false);
@@ -39,7 +40,7 @@ export default function FotosEvento() {
     paginaFotos(codigo)
       .then((r) => {
         definirDados(r);
-        definirFase("conversa");
+        definirFase("inicio");
       })
       .catch((e) => definirFase(e.status === 404 ? "invalido" : "erro"));
   }, [codigo]);
@@ -54,7 +55,7 @@ export default function FotosEvento() {
     }
   }
 
-  // A conversa comeca sozinha, assim que os dados chegam. O ref segura o
+  // A conversa comeca no toque em "Acessar minhas fotos". O ref segura o
   // StrictMode, que roda o efeito duas vezes no desenvolvimento.
   useEffect(() => {
     if (fase !== "conversa" || comecou.current) return;
@@ -103,12 +104,25 @@ export default function FotosEvento() {
     );
   }
 
-  if (fase === "carregando") {
+  if (fase === "carregando" || fase === "inicio") {
     return (
       <div className="fotos">
-        <section className="fotos__inicio">
-          <img src={MASCOTE} alt="" className="fotos__mascote fotos__mascote--pula" />
-          <h1 className="fotos__marca">natal lumen</h1>
+        <section className="fotos__inicio fotos__inicio--entrada">
+          {/* A Estrelinha e a marca juntas no meio; o botao separado, embaixo. */}
+          <div className="fotos__vitrine">
+            <img src={MASCOTE} alt="" className="fotos__mascote fotos__mascote--pula" />
+            <h1 className="fotos__marca">natal lumen</h1>
+            {/* A linha existe antes de a resposta chegar, para nada pular. */}
+            <p className="fotos__edicao">{dados ? `- ${dados.edicao} -` : " "}</p>
+          </div>
+          <button
+            type="button"
+            className="fotos__cta fotos__cta--entrada"
+            onClick={() => definirFase("conversa")}
+            disabled={!dados}
+          >
+            Acessar minhas fotos
+          </button>
         </section>
       </div>
     );
