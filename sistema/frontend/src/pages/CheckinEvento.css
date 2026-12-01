@@ -68,7 +68,7 @@ body.checkin-corpo:has(.checkin__form) {
 /* No topo, a Estrelinha cresce com a sobra da tela (mais alta, maior) e
    encolhe ate sumir no celular baixinho, para nada precisar de rolagem. */
 .checkin__cabeca .checkin__mascote {
-  width: clamp(0px, calc(100dvh - 575px), 84px);
+  width: clamp(0px, calc(100dvh - 555px), 84px);
   margin-bottom: 4px;
 }
 
@@ -92,8 +92,8 @@ body.checkin-corpo:has(.checkin__form) {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 16px 20px calc(16px + env(safe-area-inset-bottom));
+  gap: 8px;
+  padding: 14px 20px calc(12px + env(safe-area-inset-bottom));
   border-radius: 24px 24px 0 0;
   background: var(--white);
   color: var(--navy-700);
@@ -102,7 +102,7 @@ body.checkin-corpo:has(.checkin__form) {
 .checkin__campo {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -119,7 +119,7 @@ body.checkin-corpo:has(.checkin__form) {
 
 .checkin__campo input {
   width: 100%;
-  min-height: 46px;
+  min-height: 44px;
   border: 1.5px solid var(--navy-200);
   border-radius: 12px;
   padding: 0 14px;
@@ -155,7 +155,7 @@ body.checkin-corpo:has(.checkin__form) {
 }
 
 legend.checkin__rotulo {
-  margin-bottom: 4px;
+  margin-bottom: 3px;
 }
 
 .checkin__opcoes {
@@ -169,7 +169,7 @@ legend.checkin__rotulo {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 46px;
+  min-height: 44px;
   border: 1.5px solid var(--navy-200);
   border-radius: 12px;
   background: var(--navy-50);
@@ -199,7 +199,7 @@ legend.checkin__rotulo {
   display: flex;
   gap: 10px;
   align-items: flex-start;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border-radius: 12px;
   background: var(--navy-50);
   font-size: 13px;
@@ -221,7 +221,7 @@ legend.checkin__rotulo {
 }
 
 .checkin__botao {
-  min-height: 50px;
+  min-height: 48px;
   margin-top: 4px;
   border: 0;
   border-radius: 999px;
@@ -453,8 +453,8 @@ body.checkin-corpo:has(.checkin-feito--amarelo) {
   }
 
   .checkin__form {
-    gap: 9px;
-    padding-top: 14px;
+    gap: 7px;
+    padding-top: 12px;
   }
 
   .checkin__campo input,
