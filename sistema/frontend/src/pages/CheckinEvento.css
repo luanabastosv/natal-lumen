@@ -7,6 +7,13 @@ body.checkin-corpo {
   background: var(--navy-700);
 }
 
+/* Com o formulario na tela, o fundo da pagina e branco: no iPhone a barra
+   do Safari fica por cima do fim da pagina e mostra esse fundo, e azul ali
+   virava uma faixa embaixo da folha branca. */
+body.checkin-corpo:has(.checkin__form) {
+  background: var(--white);
+}
+
 .checkin,
 .checkin *,
 .checkin-feito,
