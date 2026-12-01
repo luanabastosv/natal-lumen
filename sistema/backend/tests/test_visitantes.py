@@ -265,6 +265,10 @@ def main() -> None:
         verifica("a lista da tela traz os check-ins, com WhatsApp e nascimento formatados",
                  len(lista) == 3 and any(x["celular"] == "(85) 98888-7777"
                                          and x["nascimento"] == "17/05/1990" for x in lista), str(lista[:2]))
+        hoje = date.today()
+        esperada = hoje.year - 1990 - ((hoje.month, hoje.day) < (5, 17))
+        verifica("e a idade calculada pelo nascimento",
+                 any(x["nascimento"] == "17/05/1990" and x["idade"] == esperada for x in lista), str(lista[:2]))
         verifica("cada um com o tipo (voluntario ou visitante)",
                  all(x["voluntario"] in (True, False) for x in lista), str(lista))
         r = cm.get("/visitantes", params={"edicao_id": edicao.id})

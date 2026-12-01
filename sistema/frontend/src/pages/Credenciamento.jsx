@@ -155,6 +155,7 @@ export default function Credenciamento() {
                     <th>Nome</th>
                     {aba === "todos" && <th>Tipo</th>}
                     {!estreita && <th>WhatsApp</th>}
+                    {!estreita && <th>Idade</th>}
                     {!estreita && <th>Nascimento</th>}
                     <th>Check-in</th>
                   </tr>
@@ -169,6 +170,11 @@ export default function Credenciamento() {
                         <td className="credenciamento__fixo">{tipo(v.voluntario)}</td>
                       )}
                       {!estreita && <td className="credenciamento__fixo">{v.celular}</td>}
+                      {!estreita && (
+                        <td className="credenciamento__fixo">
+                          {v.idade == null ? "—" : `${v.idade} ${v.idade === 1 ? "ano" : "anos"}`}
+                        </td>
+                      )}
                       {!estreita && (
                         <td className="credenciamento__fixo">{v.nascimento ?? "—"}</td>
                       )}

@@ -135,6 +135,7 @@ class VisitanteOut(BaseModel):
     nome: str
     celular: str
     nascimento: str | None  # "dd/mm/aaaa"
+    idade: int | None  # anos completos hoje
     # Nulo so nas linhas antigas, de antes do credenciamento.
     voluntario: bool | None
     checkin_em: str
@@ -171,6 +172,14 @@ CAMINHO_QR = {"credenciamento": "c", "fotos": "f"}
 def _endereco_qr(codigo: str, qual: str = "fotos") -> str:
     base = (config.url_publica or "https://acesso.natallumen.com").rstrip("/")
     return f"{base}/acesso/{CAMINHO_QR[qual]}/{codigo}"
+
+
+def _idade(nascimento: date | None) -> int | None:
+    """Anos completos hoje, no fuso do evento."""
+    if nascimento is None:
+        return None
+    hoje = datetime.now(FUSO).date()
+    return hoje.year - nascimento.year - ((hoje.month, hoje.day) < (nascimento.month, nascimento.day))
 
 
 def _quando(momento: datetime | None) -> str:
@@ -342,6 +351,7 @@ def listar(edicao_id: int, db: BD, ctx: Contexto):
                 nome=v.nome,
                 celular=_celular_formatado(v.celular),
                 nascimento=v.nascimento.strftime("%d/%m/%Y") if v.nascimento else None,
+                idade=_idade(v.nascimento),
                 voluntario=v.voluntario,
                 checkin_em=_quando(v.checkin_em or v.criado_em),
             )
@@ -408,7 +418,7 @@ def baixar_planilha(edicao_id: int, db: BD, ctx: Contexto):
     livro = Workbook()
     aba = livro.active
     aba.title = "Credenciamento"
-    aba.append(["Nome", "Tipo", "WhatsApp", "Nascimento", "Check-in"])
+    aba.append(["Nome", "Tipo", "WhatsApp", "Idade", "Nascimento", "Check-in"])
     for c in aba[1]:
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", fgColor="153377")
@@ -420,11 +430,12 @@ def baixar_planilha(edicao_id: int, db: BD, ctx: Contexto):
                 v.nome,
                 _tipo(v.voluntario),
                 _celular_formatado(v.celular),
+                _idade(v.nascimento) if v.nascimento else "",
                 v.nascimento.strftime("%d/%m/%Y") if v.nascimento else "",
                 (v.checkin_em or v.criado_em).astimezone(FUSO).strftime("%d/%m/%Y %H:%M"),
             ]
         )
-    for coluna, largura in zip("ABCDE", (38, 14, 18, 14, 18), strict=True):
+    for coluna, largura in zip("ABCDEF", (38, 14, 18, 8, 14, 18), strict=True):
         aba.column_dimensions[coluna].width = largura
 
     registrar(
