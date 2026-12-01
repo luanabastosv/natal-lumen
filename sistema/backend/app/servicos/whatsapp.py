@@ -44,20 +44,50 @@ def configurado() -> bool:
     return config.whatsapp_ligado
 
 
+# DDDs que existem no Brasil. Numero com DDD fora daqui e erro de digitacao
+# (ou estrangeiro sem o +), e mandar para ele seria mandar para ninguem.
+DDDS = frozenset(
+    [11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 24, 27, 28, 31, 32, 33, 34, 35, 37, 38,
+     41, 42, 43, 44, 45, 46, 47, 48, 49, 51, 53, 54, 55, 61, 62, 63, 64, 65, 66, 67, 68,
+     69, 71, 73, 74, 75, 77, 79, 81, 82, 83, 84, 85, 86, 87, 88, 89, 91, 92, 93, 94, 95,
+     96, 97, 98, 99]
+)
+
+
 def telefone_e164(numero: str | None) -> str | None:
     """"(27) 99999-8888" -> "5527999998888". None se nao parece telefone.
 
-    A Meta quer so digitos, com codigo do pais. O cadastro aqui e brasileiro e
-    quase sempre vem sem o 55 — acrescentamos. Numero que ja veio com 55 (ou
-    de outro pais, com 12+ digitos) passa intacto.
-    """
-    so_digitos = "".join(c for c in (numero or "") if c.isdigit())
+    Cada um digita do seu jeito, e a base tem de tudo (contado em 30/11/2026):
+    "85) 99982-7024", "+55 11 98117-3085", "085 99215400", "+1(501)244-8003",
+    e ate dois numeros no mesmo campo. A regra:
 
-    # 10 = fixo com DDD, 11 = celular com DDD. Menos que isso nao e telefone.
-    if len(so_digitos) < 10:
+      - dois numeros ("85 9999-0000 / 85 9888-0000"): vale o primeiro;
+      - com "+" na frente, o numero ja vem com o codigo do pais: passa como esta
+        (e o caso do estrangeiro, que nao pode ganhar um 55);
+      - sem "+": zero da frente sai (o "0" do interurbano), e o resto tem de ser
+        DDD + numero (10 ou 11 digitos) ou 55 + DDD + numero (12 ou 13), com um
+        DDD que exista;
+      - o que sobrar (12 digitos sem o 55, DDD 70...) e digitacao errada: None,
+        para a tela pedir a correcao em vez de mandar para um numero errado.
+
+    O celular antigo sem o 9 ("85 8873-6168") passa: o WhatsApp ainda encontra
+    esses numeros.
+    """
+    texto = (numero or "").strip()
+    for separador in ("/", " - ", ",", ";", " ou "):
+        texto = texto.split(separador)[0].strip()
+
+    so_digitos = "".join(c for c in texto if c.isdigit())
+    if texto.startswith("+"):
+        return so_digitos if 11 <= len(so_digitos) <= 15 else None
+
+    so_digitos = so_digitos.lstrip("0")
+    if len(so_digitos) in (10, 11):
+        so_digitos = f"55{so_digitos}"
+    if len(so_digitos) not in (12, 13) or not so_digitos.startswith("55"):
         return None
-    if len(so_digitos) <= 11:
-        return f"55{so_digitos}"
+    if int(so_digitos[2:4]) not in DDDS:
+        return None
     return so_digitos
 
 
