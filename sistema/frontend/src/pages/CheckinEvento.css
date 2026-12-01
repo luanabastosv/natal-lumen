@@ -68,7 +68,7 @@ body.checkin-corpo:has(.checkin__form) {
 /* No topo, a Estrelinha cresce com a sobra da tela (mais alta, maior) e
    encolhe ate sumir no celular baixinho, para nada precisar de rolagem. */
 .checkin__cabeca .checkin__mascote {
-  width: clamp(0px, calc(100dvh - 575px), 130px);
+  width: clamp(0px, calc(100dvh - 575px), 84px);
   margin-bottom: 4px;
 }
 
