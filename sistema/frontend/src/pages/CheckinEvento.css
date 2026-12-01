@@ -348,32 +348,54 @@ body.checkin-corpo:has(.checkin-feito--amarelo) {
   stroke: var(--navy-900);
 }
 
+/* Uma fonte so (Typold), em tres degraus: o titulo, o nome e os dados do
+   ingresso, com rotulos pequenos em caixa alta. */
 .checkin-feito__titulo {
   margin: 14px 0 0;
-  font-size: 14px;
+  font-size: 26px;
   font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--navy-500);
+  line-height: 1.1;
+  color: var(--navy-700);
 }
 
 .checkin-feito__nome {
   margin: 6px 0 0;
-  font-size: 26px;
-  font-weight: 800;
-  line-height: 1.15;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--navy-500);
   overflow-wrap: anywhere;
 }
 
 .checkin-feito__ticket-base {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 12px;
-  padding: 18px 24px 20px;
+  margin: 0;
+  padding: 16px 24px 20px;
   border-top: 2px dashed var(--navy-100);
+  text-align: left;
+}
+
+.checkin-feito__ticket-base div + div {
   text-align: right;
+}
+
+.checkin-feito__ticket-base dt {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--navy-400);
+}
+
+.checkin-feito__ticket-base dd {
+  margin: 2px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--navy-700);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Os dois recortes do ingresso, da cor do fundo. */
@@ -396,23 +418,9 @@ body.checkin-corpo:has(.checkin-feito--amarelo) {
   right: -12px;
 }
 
-.checkin-feito__marca {
-  font-family: var(--font-display);
-  font-size: 30px;
-  line-height: 1;
-}
-
-.checkin-feito__quando {
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.35;
-  color: var(--navy-500);
-  font-variant-numeric: tabular-nums;
-}
-
 .checkin-feito__dica {
-  margin: 26px 0 0;
-  font-size: 18px;
+  margin: 24px 0 0;
+  font-size: 16px;
   font-weight: 700;
 }
 
@@ -420,7 +428,7 @@ body.checkin-corpo:has(.checkin-feito--amarelo) {
   border: 0;
   background: none;
   color: inherit;
-  font: 700 15px var(--font-body);
+  font: 500 14px var(--font-body);
   text-decoration: underline;
   text-underline-offset: 3px;
   padding: 12px;

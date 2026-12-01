@@ -170,16 +170,19 @@ export default function CheckinEvento() {
               <p className="checkin-feito__titulo">Check-in feito!</p>
               <p className="checkin-feito__nome">{feito.nome}</p>
             </div>
-            <div className="checkin-feito__ticket-base">
-              <span className="checkin-feito__marca">natal lumen</span>
-              <span className="checkin-feito__quando">
-                {feito.edicao}
-                <br />
-                {feito.checkin_em}
-              </span>
-            </div>
+            {/* Como num ingresso: rotulo pequeno em cima, dado embaixo. */}
+            <dl className="checkin-feito__ticket-base">
+              <div>
+                <dt>Evento</dt>
+                <dd>{feito.edicao}</dd>
+              </div>
+              <div>
+                <dt>Check-in</dt>
+                <dd>{feito.checkin_em}</dd>
+              </div>
+            </dl>
           </div>
-          <p className="checkin-feito__dica">Mostre esta tela na entrada 💛</p>
+          <p className="checkin-feito__dica">Mostre esta tela na entrada</p>
         </div>
         <button type="button" className="checkin-feito__outro" onClick={outroCheckin}>
           Fazer o check-in de outra pessoa
