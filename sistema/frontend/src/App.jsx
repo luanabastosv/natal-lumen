@@ -24,8 +24,9 @@ import Programacao from "./pages/Programacao.jsx";
 import Instituicoes from "./pages/Instituicoes.jsx";
 import Painel from "./pages/Painel.jsx";
 import Usuarios from "./pages/Usuarios.jsx";
+import CheckinEvento from "./pages/CheckinEvento.jsx";
+import Credenciamento from "./pages/Credenciamento.jsx";
 import FotosEvento from "./pages/FotosEvento.jsx";
-import Visitantes from "./pages/Visitantes.jsx";
 import RotaProtegida from "./routes/RotaProtegida.jsx";
 
 // Telas ja construidas. O resto do menu ainda mostra "em construcao".
@@ -41,7 +42,7 @@ const PRONTAS = {
   "/instituicoes": <Instituicoes />,
   "/cidades-edicoes": <CidadesEdicoes />,
   "/programacao": <Programacao />,
-  "/visitantes": <Visitantes />,
+  "/credenciamento": <Credenciamento />,
 };
 
 const SECOES = ROTAS.filter((i) => i.para !== "/painel");
@@ -57,9 +58,12 @@ export default function App() {
             <Route path="/entrar" element={<Login />} />
             <Route path="/definir-senha" element={<DefinirSenha />} />
             <Route path="/esqueci-senha" element={<EsqueciSenha />} />
-            {/* O QR Code da pulseira do evento: e o visitante quem abre, no
-                celular, sem conta no sistema. */}
+            {/* Os dois QR Codes do evento: a pessoa abre no celular, sem
+                conta no sistema. /c/ e o da entrada (credenciamento); /f/, o
+                das fotos. */}
+            <Route path="/c/:codigo" element={<CheckinEvento />} />
             <Route path="/f/:codigo" element={<FotosEvento />} />
+            <Route path="/visitantes" element={<Navigate to="/credenciamento" replace />} />
 
             {/* Dentro da sessao */}
             <Route

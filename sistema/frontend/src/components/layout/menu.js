@@ -76,11 +76,11 @@ export const ITENS_MENU = [
     permissao: "gerenciar_cadastros",
     Icone: MenuInstituicoes,
   },
-  // Quem leu o QR Code da pulseira para ver as fotos. So a coordenacao geral:
-  // e contato de gente de fora. O backend confere de novo.
+  // Quem fez o check-in pelo QR Code da entrada: voluntarios e visitantes. So
+  // a coordenacao geral: e contato de gente de fora. O backend confere de novo.
   {
-    para: "/visitantes",
-    rotulo: "Visitantes do evento",
+    para: "/credenciamento",
+    rotulo: "Credenciamento",
     soCoordenacaoGeral: true,
     Icone: MenuVisitantes,
   },
@@ -114,7 +114,7 @@ export const ESTRUTURA_MENU = [
   // Pagina propria, e nao item de Configuracoes: e o quadro do dia do evento,
   // consultado e impresso, nao um cadastro.
   { para: "/programacao" },
-  { para: "/visitantes" },
+  { para: "/credenciamento" },
   {
     grupo: "Configurações",
     Icone: Configuracoes,

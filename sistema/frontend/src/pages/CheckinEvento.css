@@ -1,0 +1,502 @@
+/* O QR Code da entrada: o credenciamento. Fora do layout do sistema.
+   Em cima, no navy, a marca e o convite; embaixo, o formulario numa folha
+   branca. Depois do envio, a tela inteira da cor da pulseira: amarela para
+   voluntario, azul para visitante. */
+
+body.checkin-corpo {
+  background: var(--navy-700);
+}
+
+.checkin,
+.checkin *,
+.checkin-feito,
+.checkin-feito * {
+  box-sizing: border-box;
+}
+
+.checkin {
+  min-height: 100dvh;
+  max-width: 520px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--navy-700);
+  color: var(--white);
+  font-family: var(--font-body);
+}
+
+/* ---------- o topo ----------
+   Mobile first: tudo (topo, perguntas e botao) cabe numa tela de celular,
+   sem rolar. Por isso o topo e curto: so o titulo e uma linha de apoio. A
+   marca fica embaixo do botao, como assinatura. */
+/* O azul cresce e fica com a sobra da tela: a folha branca embaixo tem so a
+   altura das perguntas, sem espaco vazio no fim. */
+.checkin__cabeca {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 12px 20px 18px;
+  overflow: hidden;
+}
+
+/* As estrelinhas da marca, bem de leve, atras do topo. */
+.checkin__cabeca::before {
+  content: "";
+  position: absolute;
+  inset: -60px -60px auto;
+  height: 260px;
+  background: url("/acesso/images/sparkle-pattern.svg") center / 300px auto no-repeat;
+  opacity: 0.08;
+  pointer-events: none;
+}
+
+.checkin__mascote {
+  position: relative;
+  width: 140px;
+}
+
+/* No topo, a Estrelinha cresce com a sobra da tela (mais alta, maior) e
+   encolhe ate sumir no celular baixinho, para nada precisar de rolagem. */
+.checkin__cabeca .checkin__mascote {
+  width: clamp(0px, calc(100dvh - 600px), 130px);
+  margin-bottom: 4px;
+}
+
+.checkin__titulo {
+  position: relative;
+  margin: 4px 0 0;
+  font: 800 26px/1.15 var(--font-body);
+  color: var(--white);
+}
+
+.checkin__lede {
+  position: relative;
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--navy-200);
+}
+
+/* ---------- a folha do formulario ---------- */
+.checkin__form {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px calc(10px + env(safe-area-inset-bottom));
+  border-radius: 24px 24px 0 0;
+  background: var(--white);
+  color: var(--navy-700);
+}
+
+.checkin__campo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.checkin__rotulo {
+  padding: 0;
+  margin-bottom: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--navy-700);
+}
+
+.checkin__campo input {
+  width: 100%;
+  min-height: 46px;
+  border: 1.5px solid var(--navy-200);
+  border-radius: 12px;
+  padding: 0 14px;
+  font: 400 16px var(--font-body);
+  color: var(--navy-700);
+  background: var(--navy-50);
+}
+
+.checkin__campo input::placeholder {
+  color: var(--navy-300);
+}
+
+.checkin__campo input:focus {
+  outline: none;
+  border-color: var(--navy-700);
+  background: var(--white);
+  box-shadow: 0 0 0 3px var(--navy-100);
+}
+
+.checkin__campo--erro input {
+  border-color: #c62828;
+}
+
+.checkin__erro {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #c62828;
+}
+
+.checkin__erro--envio {
+  text-align: center;
+}
+
+legend.checkin__rotulo {
+  margin-bottom: 4px;
+}
+
+.checkin__opcoes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.checkin__opcao {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  border: 1.5px solid var(--navy-200);
+  border-radius: 12px;
+  background: var(--navy-50);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.checkin__opcao input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.checkin__opcao:has(input:focus-visible) {
+  box-shadow: 0 0 0 3px var(--navy-100);
+}
+
+.checkin__opcao--marcada {
+  border-color: var(--navy-700);
+  background: var(--navy-700);
+  color: var(--white);
+}
+
+.checkin__aceite {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--navy-50);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--navy-700);
+  cursor: pointer;
+}
+
+.checkin__aceite--erro {
+  box-shadow: inset 0 0 0 1.5px #c62828;
+}
+
+.checkin__aceite input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--navy-700);
+}
+
+.checkin__botao {
+  min-height: 50px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--navy-700);
+  color: var(--white);
+  font: 700 17px var(--font-body);
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+
+.checkin__botao:active {
+  transform: scale(0.98);
+}
+
+.checkin__botao:disabled {
+  opacity: 0.7;
+}
+
+.checkin__botao:focus-visible {
+  outline: 3px solid var(--navy-300);
+  outline-offset: 3px;
+}
+
+/* A marca, pequena, embaixo do botao. */
+.checkin__assinatura {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 2px;
+  color: var(--navy-700);
+}
+
+.checkin__assinatura img {
+  width: 26px;
+}
+
+.checkin__assinatura span {
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 1;
+}
+
+/* ---------- QR que nao existe ---------- */
+.checkin__aviso {
+  min-height: 80dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 0 24px;
+  text-align: center;
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.checkin__aviso .checkin__mascote {
+  width: 140px;
+}
+
+/* ---------- o check-in feito ----------
+   A tela inteira da cor da pulseira, para a equipe da porta ver de longe.
+   O tipo (voluntario ou visitante) nao e escrito: so a cor. */
+.checkin-feito {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 28px 22px calc(18px + env(safe-area-inset-bottom));
+  text-align: center;
+  font-family: var(--font-body);
+}
+
+.checkin-feito--azul {
+  --cor-pulseira: var(--navy-600);
+  background: var(--navy-600);
+  color: var(--white);
+}
+
+.checkin-feito--amarelo {
+  --cor-pulseira: var(--amarelo-500);
+  background: var(--amarelo-500);
+  color: var(--navy-900);
+}
+
+body.checkin-corpo:has(.checkin-feito--azul) {
+  background: var(--navy-600);
+}
+
+body.checkin-corpo:has(.checkin-feito--amarelo) {
+  background: var(--amarelo-500);
+}
+
+.checkin-feito__miolo {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 400px;
+}
+
+.checkin-feito__mascote {
+  position: relative;
+  z-index: 1;
+  width: 118px;
+  margin-bottom: -26px;
+  animation: checkin-pula 2.6s ease-in-out infinite;
+}
+
+/* O "ingresso": branco, com o recorte nas laterais. */
+.checkin-feito__ticket {
+  width: 100%;
+  border-radius: 24px;
+  background: var(--white);
+  color: var(--navy-700);
+  box-shadow: 0 24px 50px rgba(13, 35, 82, 0.28);
+  animation: checkin-entra 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.checkin-feito__ticket-topo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 40px 24px 26px;
+}
+
+.checkin-feito__ok {
+  width: 64px;
+  height: 64px;
+  padding: 14px;
+  border-radius: 50%;
+  background: var(--cor-pulseira);
+  fill: none;
+  stroke: var(--white);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.checkin-feito--amarelo .checkin-feito__ok {
+  stroke: var(--navy-900);
+}
+
+.checkin-feito__titulo {
+  margin: 14px 0 0;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--navy-500);
+}
+
+.checkin-feito__nome {
+  margin: 6px 0 0;
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.checkin-feito__ticket-base {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 24px 20px;
+  border-top: 2px dashed var(--navy-100);
+  text-align: right;
+}
+
+/* Os dois recortes do ingresso, da cor do fundo. */
+.checkin-feito__ticket-base::before,
+.checkin-feito__ticket-base::after {
+  content: "";
+  position: absolute;
+  top: -13px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--cor-pulseira);
+}
+
+.checkin-feito__ticket-base::before {
+  left: -12px;
+}
+
+.checkin-feito__ticket-base::after {
+  right: -12px;
+}
+
+.checkin-feito__marca {
+  font-family: var(--font-display);
+  font-size: 30px;
+  line-height: 1;
+}
+
+.checkin-feito__quando {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--navy-500);
+  font-variant-numeric: tabular-nums;
+}
+
+.checkin-feito__dica {
+  margin: 26px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.checkin-feito__outro {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 700 15px var(--font-body);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 12px;
+  opacity: 0.85;
+  cursor: pointer;
+}
+
+.checkin-feito__outro:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+}
+
+@keyframes checkin-entra {
+  from { transform: translateY(16px) scale(0.96); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+/* Celular baixinho (iPhone SE e afins): aperta mais um pouco. */
+@media (max-height: 620px) {
+  .checkin__cabeca {
+    padding: 12px 20px 14px;
+  }
+
+  .checkin__titulo {
+    font-size: 20px;
+  }
+
+  .checkin__lede {
+    display: none;
+  }
+
+  .checkin__form {
+    gap: 9px;
+    padding-top: 14px;
+  }
+
+  .checkin__campo input,
+  .checkin__opcao {
+    min-height: 42px;
+  }
+
+  .checkin__botao {
+    min-height: 46px;
+  }
+}
+
+@media (min-width: 560px) {
+  .checkin {
+    padding-top: 24px;
+  }
+
+  .checkin__form {
+    flex: none;
+    margin: 0 16px 40px;
+    border-radius: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checkin__mascote--pula,
+  .checkin-feito__mascote,
+  .checkin-feito__ticket {
+    animation: none;
+  }
+}

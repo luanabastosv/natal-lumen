@@ -1,4 +1,4 @@
-/* A pagina do QR Code da pulseira. Fora do layout do sistema: tela inteira
+/* A pagina do QR Code das fotos. Fora do layout do sistema: tela inteira
    navy, uma coluna de celular, a Estrelinha conversando. */
 
 body.fotos-corpo {
@@ -78,9 +78,7 @@ body.fotos-corpo {
 .fotos__cta:active {
   transform: scale(0.97);
 }
-
-.fotos__cta:focus-visible,
-.fotos__enviar:focus-visible {
+.fotos__cta:focus-visible {
   outline: 3px solid var(--amarelo-500);
   outline-offset: 3px;
 }
@@ -108,38 +106,6 @@ body.fotos-corpo {
   box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.7);
 }
 
-/* A Estrelinha e a marca juntas; o botao separado por um respiro, mas o
-   conjunto todo no meio da tela (no rodape ficava longe demais). */
-.fotos__inicio--entrada {
-  gap: clamp(48px, 10vh, 88px);
-  padding-bottom: calc(24px + env(safe-area-inset-bottom));
-}
-
-.fotos__vitrine {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-}
-
-.fotos__inicio--entrada .fotos__marca {
-  margin: 0;
-}
-
-.fotos__edicao {
-  margin: 2px 0 0;
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--navy-200);
-}
-
-.fotos__cta--entrada {
-  /* Do tamanho do texto: de ponta a ponta, na entrada, pesava. */
-  flex: none;
-}
-
 /* ---------- a conversa ---------- */
 .fotos__chat {
   position: fixed;
@@ -158,38 +124,32 @@ body.fotos-corpo {
   font-family: var(--font-body);
 }
 
-.fotos__progresso {
+/* No topo, a marca e a edicao, discretas. */
+.fotos__topo {
   flex: none;
-  padding: 4px 0 8px;
-}
-
-.fotos__progresso-texto {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  margin-bottom: 8px;
-  font-size: 15px;
+  gap: 12px;
+  padding: 2px 0 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.fotos__topo-marca {
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 1;
+}
+
+.fotos__topo-edicao {
+  font-size: 14px;
   font-weight: 700;
-}
-
-.fotos__progresso-texto span:last-child {
   color: var(--navy-200);
-  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
-.fotos__progresso-trilho {
-  height: 10px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.2);
-  overflow: hidden;
-}
-
-/* Uma fresta de amarelo ja no comeco: a barra existe e vai andar. */
-.fotos__progresso-barra {
-  height: 100%;
-  min-width: 10px;
-  border-radius: 999px;
-  background: var(--amarelo-500);
-  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+.fotos__cta:disabled {
+  opacity: 0.6;
 }
 
 .fotos__palco {
@@ -203,38 +163,6 @@ body.fotos-corpo {
   width: clamp(56px, 16vh, 120px);
   height: auto;
   transition: width 0.25s ease;
-}
-
-/* Teclado aberto: a tela visivel cai pela metade. A barra, as falas e a
-   caixa apertam o espaco entre si para a pergunta caber junto da caixa. */
-.fotos__chat--teclado {
-  padding-top: 10px;
-}
-
-.fotos__chat--teclado .fotos__progresso {
-  padding: 0 0 4px;
-}
-
-.fotos__chat--teclado .fotos__progresso-texto {
-  margin-bottom: 6px;
-  font-size: 14px;
-}
-
-.fotos__chat--teclado .fotos__falas {
-  padding: 8px 0 20px;
-}
-
-.fotos__chat--teclado .fotos__base {
-  padding-bottom: 8px;
-}
-
-.fotos__chat--teclado .fotos__nota {
-  margin-top: 6px;
-}
-
-/* Teclado aberto: a Estrelinha encolhe. */
-.fotos__chat--teclado .fotos__estrela {
-  width: 52px;
 }
 
 /* O chat: rola por dentro quando enche. A conversa fica encostada embaixo,
@@ -366,89 +294,13 @@ body.fotos-corpo {
   padding: 0 0 calc(14px + env(safe-area-inset-bottom));
 }
 
-.fotos__campo {
-  display: flex;
-  gap: 8px;
-  animation: fotos-entra 0.3s ease-out both;
-}
-
-.fotos__campo--oculto {
-  display: none;
-}
-
-.fotos__campo input[hidden] {
-  display: none;
-}
-
-.fotos__campo input {
-  flex: 1;
-  min-width: 0;
-  min-height: 50px;
-  border: 0;
-  border-radius: 999px;
-  padding: 0 18px;
-  font: 400 16px var(--font-body);
-  color: var(--navy-700);
-  background: var(--white);
-}
-
-.fotos__campo input:focus {
-  outline: 3px solid var(--amarelo-500);
-  outline-offset: 2px;
-}
-
-/* Sem foco (o iPhone nao abre o teclado sozinho): a caixa chama o toque. */
-.fotos__campo input:not(:focus) {
-  animation: fotos-chama 1.6s ease-in-out infinite;
-}
-
-@keyframes fotos-chama {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 195, 0, 0); }
-  50% { box-shadow: 0 0 0 5px rgba(255, 195, 0, 0.55); }
-}
-
-.fotos__enviar {
-  flex: none;
-  width: 50px;
-  height: 50px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--amarelo-500);
-  color: var(--navy-700);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-}
-
-.fotos__enviar svg {
-  width: 22px;
-  height: 22px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.fotos__nota {
-  min-height: 1.2em;
-  margin: 8px 4px 0;
-  text-align: center;
-  font-size: 13px;
-  color: var(--navy-200);
-}
-
 /* ---------- desktop ----------
    A mesma conversa, mas num bloco do tamanho da conversa, no meio da tela:
-   a barra, a Estrelinha, as falas e a caixa juntas, sem nada grudado no
+   o topo, as falas e os botoes juntos, sem nada grudado no
    topo ou no rodape da janela. */
 @media (min-width: 768px) and (min-height: 560px) and (hover: hover) {
   .fotos__inicio {
     gap: 8px;
-  }
-
-  .fotos__inicio--entrada {
-    gap: 72px;
   }
 
   .fotos__mascote {
@@ -501,24 +353,9 @@ body.fotos-corpo {
     margin-bottom: auto;
   }
 
-  .fotos__estrela,
-  .fotos__chat--teclado .fotos__estrela {
-    width: 120px;
-  }
-
   .fotos__balao {
     max-width: 440px;
     font-size: 17px;
-  }
-
-
-  .fotos__enviar:hover {
-    filter: brightness(1.06);
-  }
-
-
-  .fotos__nota {
-    margin-top: 10px;
   }
 }
 

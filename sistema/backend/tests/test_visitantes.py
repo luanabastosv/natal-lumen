@@ -1,9 +1,10 @@
-"""Testa os visitantes do evento: o QR Code da pulseira, o cadastro e a planilha.
+"""Testa o credenciamento e as fotos do evento: os dois QR Codes, o check-in e a planilha.
 
-  1. a pagina publica do QR abre sem sessao e grava o visitante; o mesmo
-     celular na mesma edicao nao duplica; dado ruim e recusado;
-  2. o link das fotos so sai depois do cadastro, e nulo enquanto a galeria
-     nao estiver pronta;
+  1. o QR da entrada abre sem sessao e grava o check-in (voluntario ou
+     visitante); o mesmo WhatsApp na mesma edicao nao duplica; dado ruim e
+     sem o aceite da LGPD sao recusados;
+  2. a pagina das fotos nao pergunta nada: entrega o link (nulo enquanto a
+     galeria nao estiver pronta);
   3. a planilha, o QR Code e o link sao so da coordenacao geral: o monitor e
      quem nao esta logado levam 403/401; a coordenacao de outra edicao, 403;
   4. um QR Code por edicao (os dois dias): o de 2027 nao abre 2026;
@@ -112,6 +113,11 @@ def main() -> None:
                    valor_cesta=120, valor_festa=60); db.add(outra); db.flush()
     inst = Instituicao(cidade_id=cidade.id, nome=f"{MARCA} Escola"); db.add(inst); db.flush()
 
+    def checkin(cliente, cod, nome, whatsapp, membro=False, nascimento="1990-05-17", aceite=True):
+        return cliente.post(f"/visitantes/publico/{cod}", json={
+            "nome": nome, "nascimento": nascimento, "whatsapp": whatsapp,
+            "membro": membro, "consentimento": aceite})
+
     def usuario(sufixo, perfil, ed, instituicoes=()):
         u = Usuario(nome=f"{MARCA} {sufixo}", email=f"{MARCA.lower()}.{sufixo.lower()}@exemplo.org",
                     senha_hash=gerar_hash(SENHA))
@@ -138,8 +144,10 @@ def main() -> None:
         verifica("a coordenacao abre a tela", r.status_code == 200, f"{r.status_code} {r.text[:200]}")
         cod = r.json().get("codigo_fotos", "") if r.status_code == 200 else ""
         verifica("um codigo so para a edicao, pelo ano", cod.startswith("nl26"), cod)
-        verifica("o endereco do QR leva a pagina /acesso/f/",
-                 r.json().get("endereco_qr", "").endswith(f"/acesso/f/{cod}"), r.text[:200])
+        verifica("o QR das fotos leva a /acesso/f/",
+                 r.json().get("endereco_fotos", "").endswith(f"/acesso/f/{cod}"), r.text[:200])
+        verifica("o QR da entrada leva a /acesso/c/",
+                 r.json().get("endereco_credenciamento", "").endswith(f"/acesso/c/{cod}"), r.text[:200])
         r = cc.get("/visitantes", params={"edicao_id": edicao.id})
         verifica("abrir de novo nao troca o codigo (pode estar impresso)",
                  r.json()["codigo_fotos"] == cod)
@@ -151,36 +159,54 @@ def main() -> None:
         r = anon.get("/visitantes/publico/nao-existe")
         verifica("codigo que nao existe: 404", r.status_code == 404, str(r.status_code))
 
-        r = anon.post(f"/visitantes/publico/{cod}", json={"nome": "  Luana   Bastos ", "celular": "(85) 98888-7777"})
-        verifica("o cadastro grava", r.status_code == 200, r.text[:200])
-        verifica("e, sem galeria ainda, o link vem nulo", r.json().get("link_fotos") is None, r.text)
+        r = checkin(anon, cod, "  Luana   Bastos ", "(85) 98888-7777", membro=True)
+        verifica("o check-in grava", r.status_code == 200, r.text[:200])
+        verifica("e devolve a tela do voluntario, com nome e hora",
+                 r.json().get("voluntario") is True and r.json().get("nome") == "Luana Bastos"
+                 and " às " in r.json().get("checkin_em", ""), r.text)
+        verifica("o check-in nao entrega o link das fotos", "link" not in r.text, r.text[:200])
         v = db.scalar(select(Visitante).where(Visitante.edicao_id == edicao.id))
-        verifica("nome limpo e celular so com digitos",
-                 v is not None and v.nome == "Luana Bastos" and v.celular == "85988887777",
-                 f"{v and v.nome!r} {v and v.celular!r}")
+        verifica("nome limpo, WhatsApp so com digitos, nascimento e aceite gravados",
+                 v is not None and v.nome == "Luana Bastos" and v.celular == "85988887777"
+                 and v.nascimento == date(1990, 5, 17) and v.voluntario is True
+                 and v.consentimento_em is not None and v.checkin_em is not None,
+                 f"{v and v.nome!r} {v and v.celular!r} {v and v.nascimento}")
 
-        r = anon.post(f"/visitantes/publico/{cod}", json={"nome": "Luana B.", "celular": "85 9 8888 7777"})
+        r = checkin(anon, cod, "Luana B.", "85 9 8888 7777", membro=False)
         db.expire_all()
         n = db.scalar(select(func.count()).where(Visitante.edicao_id == edicao.id))
         v = db.scalar(select(Visitante).where(Visitante.edicao_id == edicao.id))
-        verifica("o mesmo celular nao duplica, so atualiza o nome",
-                 r.status_code == 200 and n == 1 and v.nome == "Luana B.", f"{n} {v.nome}")
+        verifica("o mesmo WhatsApp nao duplica, so atualiza os dados",
+                 r.status_code == 200 and n == 1 and v.nome == "Luana B." and v.voluntario is False,
+                 f"{n} {v.nome}")
+        verifica("quem diz que nao e membro e visitante (tela azul)",
+                 r.json().get("voluntario") is False, r.text)
 
-        for desc, corpo in [
-            ("celular sem DDD", {"nome": "Fulano", "celular": "98888777"}),
-            ("celular com digitos demais", {"nome": "Fulano", "celular": "859888877771"}),
-            ("nome vazio", {"nome": "   ", "celular": "85988887777"}),
-            ("nome gigante", {"nome": "x" * 300, "celular": "85988887777"}),
+        for desc, args in [
+            ("WhatsApp sem DDD", {"whatsapp": "98888777"}),
+            ("WhatsApp com digitos demais", {"whatsapp": "859888877771"}),
+            ("nome vazio", {"nome": "   "}),
+            ("nome gigante", {"nome": "x" * 300}),
+            ("sem o aceite da LGPD", {"aceite": False}),
+            ("nascimento no futuro", {"nascimento": "2099-01-01"}),
+            ("nascimento impossivel", {"nascimento": "1800-01-01"}),
+            ("nascimento que nao e data", {"nascimento": "31/02/1990"}),
         ]:
-            r = anon.post(f"/visitantes/publico/{cod}", json=corpo)
+            base = {"nome": "Fulano Silva", "whatsapp": "85977776666"}
+            base.update(args)
+            r = checkin(anon, cod, base.pop("nome"), base.pop("whatsapp"), **base)
             verifica(f"{desc}: 422", r.status_code == 422, str(r.status_code))
+        r = anon.post(f"/visitantes/publico/{cod}", json={
+            "nome": "Fulano Silva", "nascimento": "1990-01-01", "whatsapp": "85977776666", "membro": False})
+        verifica("sem o campo do aceite: 422", r.status_code == 422, str(r.status_code))
+        verifica("nada disso gravou", db.scalar(
+            select(func.count()).where(Visitante.celular == "85977776666")) == 0)
 
-        r = anon.post(f"/visitantes/publico/{cod}",
-                      json={"nome": "Robert'); DROP TABLE visitantes;--", "celular": "85911112222"})
+        r = checkin(anon, cod, "Robert'); DROP TABLE visitantes;--", "85911112222")
         n = db.scalar(select(func.count()).where(Visitante.edicao_id == edicao.id))
         verifica("texto malicioso no nome e so texto", r.status_code == 200 and n == 2, str(n))
 
-        print("\nO convite para apadrinhar, antes das fotos")
+        print("\nA pagina das fotos: o convite para apadrinhar")
         # C1 cesta e festa pagas; C2 so cesta paga; C3 cesta prometida (nao
         # conta); C4 desistiu (fora da conta, mesmo sem padrinho).
         cs = [Crianca(edicao_id=edicao.id, instituicao_id=inst.id, codigo=f"V{i}",
@@ -200,7 +226,8 @@ def main() -> None:
         whatsapp_antes = config.whatsapp_coordenacao
         try:
             config.whatsapp_coordenacao = ""
-            r = anon.post(f"/visitantes/publico/{cod}", json={"nome": "Ana Souza", "celular": "85955556666"})
+            r = anon.get(f"/visitantes/publico/{cod}/fotos")
+            verifica("abre sem sessao e sem perguntar nada", r.status_code == 200, r.text[:200])
             verifica("festa fechada: faltam so as cestas (3 ativas - 2 pagas = 1)",
                      r.json().get("faltam") == 1, r.text)
             verifica("sem o WhatsApp configurado, o convite nao tem link",
@@ -208,7 +235,7 @@ def main() -> None:
 
             edicao.festa_liberada_em = datetime.now(UTC); db.commit()
             config.whatsapp_coordenacao = "+55 (85) 99999-0000"
-            r = anon.post(f"/visitantes/publico/{cod}", json={"nome": "Ana Souza", "celular": "85955556666"})
+            r = anon.get(f"/visitantes/publico/{cod}/fotos")
             verifica("festa aberta: soma as festas que faltam (1 + 3 - 1 = 3)",
                      r.json().get("faltam") == 3, r.text)
             link = r.json().get("whatsapp_ajuda") or ""
@@ -216,7 +243,10 @@ def main() -> None:
                      link.startswith("https://wa.me/5585999990000?text="), link)
         finally:
             config.whatsapp_coordenacao = whatsapp_antes
-        db.execute(delete(Visitante).where(Visitante.celular == "85955556666")); db.commit()
+        r = anon.get(f"/visitantes/publico/{cod}/fotos")
+        verifica("sem galeria ainda, o link vem nulo", r.json().get("link_fotos") is None, r.text)
+        r = anon.get("/visitantes/publico/nao-existe/fotos")
+        verifica("pagina das fotos com codigo que nao existe: 404", r.status_code == 404, str(r.status_code))
 
         print("\nO link das fotos")
         r = cc.put("/visitantes/link", params={"edicao_id": edicao.id}, json={"link_fotos": "http://fotos.exemplo.com"})
@@ -224,15 +254,19 @@ def main() -> None:
         r = cc.put("/visitantes/link", params={"edicao_id": edicao.id}, json={"link_fotos": "https://fotos.exemplo.com/2026"})
         verifica("a coordenacao salva o link", r.status_code == 200 and r.json()["link_fotos"].endswith("/2026"),
                  r.text[:200])
-        r = anon.post(f"/visitantes/publico/{cod}", json={"nome": "Maria Lima", "celular": "85933334444"})
-        verifica("agora o cadastro devolve o link",
+        checkin(anon, cod, "Maria Lima", "85933334444")
+        r = anon.get(f"/visitantes/publico/{cod}/fotos")
+        verifica("agora a pagina das fotos entrega o link",
                  r.json().get("link_fotos") == "https://fotos.exemplo.com/2026", r.text)
 
         print("\nSo a coordenacao geral")
         r = cc.get("/visitantes", params={"edicao_id": edicao.id})
         lista = r.json()["visitantes"]
-        verifica("a planilha da tela traz os cadastros, com celular formatado",
-                 len(lista) == 3 and any(x["celular"] == "(85) 98888-7777" for x in lista), str(lista[:2]))
+        verifica("a lista da tela traz os check-ins, com WhatsApp e nascimento formatados",
+                 len(lista) == 3 and any(x["celular"] == "(85) 98888-7777"
+                                         and x["nascimento"] == "17/05/1990" for x in lista), str(lista[:2]))
+        verifica("cada um com o tipo (voluntario ou visitante)",
+                 all(x["voluntario"] in (True, False) for x in lista), str(lista))
         r = cm.get("/visitantes", params={"edicao_id": edicao.id})
         verifica("o monitor leva 403", r.status_code == 403, str(r.status_code))
         r = anon.get("/visitantes", params={"edicao_id": edicao.id})
@@ -254,6 +288,13 @@ def main() -> None:
         verifica("QR Code em PNG", r.status_code == 200 and r.content[:8] == b"\x89PNG\r\n\x1a\n",
                  str(r.status_code))
         r = cc.get("/visitantes/qrcode", params={"edicao_id": edicao.id, "formato": "svg"})
+        r2 = cc.get("/visitantes/qrcode", params={"edicao_id": edicao.id, "qual": "credenciamento"})
+        verifica("o QR da entrada e outro, diferente do das fotos",
+                 r2.status_code == 200 and r2.content != r.content
+                 and "CREDENCIAMENTO" in r2.headers.get("content-disposition", ""), str(r2.status_code))
+        r = cc.get("/visitantes/qrcode", params={"edicao_id": edicao.id, "qual": "outro"})
+        verifica("QR que nao existe: 422", r.status_code == 422, str(r.status_code))
+        r = cc.get("/visitantes/qrcode", params={"edicao_id": edicao.id, "formato": "svg"})
         verifica("QR Code em SVG para a grafica", r.status_code == 200 and b"<svg" in r.content[:300],
                  r.text[:120])
         r = cc.get("/visitantes/planilha", params={"edicao_id": edicao.id})
@@ -263,10 +304,10 @@ def main() -> None:
         r = c27.get("/visitantes", params={"edicao_id": outra.id})
         c27_cod = r.json()["codigo_fotos"] if r.status_code == 200 else ""
         verifica("2027 ganha codigo proprio", c27_cod.startswith("nl27") and c27_cod != cod, c27_cod)
-        r = anon.post(f"/visitantes/publico/{c27_cod}", json={"nome": "Ze", "celular": "85988887777"})
+        r = checkin(anon, c27_cod, "Ze", "85988887777")
         n26 = db.scalar(select(func.count()).where(Visitante.edicao_id == edicao.id))
         n27 = db.scalar(select(func.count()).where(Visitante.edicao_id == outra.id))
-        verifica("e o cadastro cai na edicao certa (o mesmo celular conta nas duas)",
+        verifica("e o check-in cai na edicao certa (o mesmo WhatsApp conta nas duas)",
                  n26 == 3 and n27 == 1, f"{n26} {n27}")
         r = c27.get("/visitantes", params={"edicao_id": outra.id})
         verifica("a planilha de 2027 nao mostra os de 2026", len(r.json()["visitantes"]) == 1)

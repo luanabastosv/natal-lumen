@@ -352,7 +352,7 @@ export function MenuCuidados({ t }) {
   );
 }
 
-/** Visitantes do evento: duas pessoas, como quem chega junto a festa. */
+/** Credenciamento do evento: duas pessoas, como quem chega junto a festa. */
 export function MenuVisitantes({ t }) {
   return (
     <Svg t={t}>

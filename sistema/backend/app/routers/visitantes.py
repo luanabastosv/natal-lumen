@@ -1,24 +1,28 @@
-"""Visitantes do evento: o QR Code da pulseira, o cadastro e a planilha.
+"""Credenciamento do evento e fotos: os dois QR Codes, o check-in e a planilha.
 
-A pulseira do evento leva um QR Code que abre `/acesso/f/<codigo>`. La a
-Estrelinha pede nome e celular e entrega o link das fotos. Um QR Code e um
-link so por edicao, para os dois dias: a pulseira que sobra no sabado serve
-no domingo, e a galeria separa os dias por dentro. Sao duas partes:
+Cada edicao tem DOIS QR Codes, com o mesmo codigo ("nl26") e um so para os
+dois dias:
+
+- o da ENTRADA (`/acesso/c/<codigo>`), impresso e colado no evento: a pessoa
+  faz o credenciamento (nome, nascimento, WhatsApp, se e membro ativo da Obra
+  Lumen e o aceite da LGPD) e mostra na entrada a tela do check-in, amarela
+  para voluntario e azul para visitante;
+- o das FOTOS (`/acesso/f/<codigo>`): nao pergunta nada. Agradece a presenca,
+  diz quantos apadrinhamentos faltam e oferece "ajudar mais" e "ver as fotos".
+
+Sao duas partes:
 
 - PUBLICA (`/visitantes/publico/...`): sem sessao, e a pagina que o celular de
-  qualquer visitante abre. Diz so o que a pagina precisa e grava o cadastro.
-- PAINEL: a coordenacao geral do evento ve a planilha, baixa o QR Code e cola
-  o link da galeria. Como a lista de cuidados especiais, e pelo perfil, e nao
-  por permissao: e contato de gente de fora, e a lista inteira junta e mais
-  do que as equipes precisam.
-
-O link das fotos so sai DEPOIS do cadastro. Isso nao e seguranca — quem
-recebe o link pode repassar —, e o combinado com o visitante: o contato em
-troca das fotos.
+  qualquer pessoa abre. Diz so o que a pagina precisa e grava o check-in.
+- PAINEL: a coordenacao geral do evento ve o credenciamento, baixa os QR
+  Codes e cola o link da galeria. Como a lista de cuidados especiais, e pelo
+  perfil, e nao por permissao: e contato de gente de fora, e a lista inteira
+  junta e mais do que as equipes precisam.
 """
 
 import io
 import re
+from datetime import UTC, date, datetime
 from typing import Annotated
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
@@ -53,9 +57,14 @@ class EdicaoPublica(BaseModel):
     edicao: str
 
 
-class CadastroVisitante(BaseModel):
+class Credenciamento(BaseModel):
     nome: str = Field(min_length=2, max_length=160)
-    celular: str
+    nascimento: date
+    whatsapp: str
+    # "Voce e membro ativo da Obra Lumen?" Sim = voluntario, Nao = visitante.
+    membro: bool
+    # O aceite da LGPD. Sem ele, nao grava nada.
+    consentimento: bool
 
     @field_validator("nome")
     @classmethod
@@ -65,29 +74,54 @@ class CadastroVisitante(BaseModel):
             raise ValueError("Escreva o seu nome.")
         return v
 
-    @field_validator("celular")
+    @field_validator("nascimento")
     @classmethod
-    def _celular(cls, v: str) -> str:
+    def _nascimento(cls, v: date) -> date:
+        hoje = datetime.now(FUSO).date()
+        if v > hoje or v.year < hoje.year - 120:
+            raise ValueError("Confira a data de nascimento.")
+        return v
+
+    @field_validator("whatsapp")
+    @classmethod
+    def _whatsapp(cls, v: str) -> str:
         digitos = re.sub(r"\D", "", v)
         if len(digitos) not in (10, 11):
-            raise ValueError("O celular precisa do DDD: 10 ou 11 digitos.")
+            raise ValueError("O WhatsApp precisa do DDD: 10 ou 11 digitos.")
         return digitos
+
+    @field_validator("consentimento")
+    @classmethod
+    def _consentimento(cls, v: bool) -> bool:
+        if not v:
+            raise ValueError("Sem o aceite dos dados nao da para fazer o check-in.")
+        return v
+
+
+class CheckinFeito(BaseModel):
+    """A tela que a pessoa mostra na entrada."""
+
+    nome: str
+    voluntario: bool
+    edicao: str
+    checkin_em: str  # "30/11 às 18:42", no fuso do evento
+
+
+class PaginaFotos(BaseModel):
+    """O que a pagina do QR das fotos precisa.
+
+    `faltam` 0 ou `whatsapp_ajuda` nulo: ela nao mostra o "ajudar mais".
+    `link_fotos` nulo: a galeria ainda nao esta pronta.
+    """
+
+    edicao: str
+    link_fotos: str | None
+    faltam: int
+    whatsapp_ajuda: str | None
 
 
 class FotosLiberadas(BaseModel):
     link_fotos: str | None
-
-
-class CadastroFeito(FotosLiberadas):
-    """O que a Estrelinha precisa para fechar a conversa.
-
-    Antes das fotos ela lembra quantos apadrinhamentos ainda faltam e oferece
-    o WhatsApp da coordenacao. `faltam` 0 ou `whatsapp_ajuda` nulo: ela pula o
-    convite e entrega as fotos.
-    """
-
-    faltam: int
-    whatsapp_ajuda: str | None
 
 
 MENSAGEM_AJUDA = (
@@ -100,12 +134,16 @@ class VisitanteOut(BaseModel):
     id: int
     nome: str
     celular: str
-    criado_em: str
+    nascimento: str | None  # "dd/mm/aaaa"
+    # Nulo so nas linhas antigas, de antes do credenciamento.
+    voluntario: bool | None
+    checkin_em: str
 
 
 class Visitantes(BaseModel):
     codigo_fotos: str
-    endereco_qr: str
+    endereco_credenciamento: str
+    endereco_fotos: str
     link_fotos: str | None
     visitantes: list[VisitanteOut]
 
@@ -125,9 +163,18 @@ class LinkFotos(BaseModel):
 
 
 # ------------------------------------------------------------------ apoio
-def _endereco_qr(codigo: str) -> str:
+# O QR da entrada abre /c/ (credenciamento); o das fotos, /f/. O /f/ e o
+# endereco antigo, de quando o QR das fotos tambem pedia o cadastro.
+CAMINHO_QR = {"credenciamento": "c", "fotos": "f"}
+
+
+def _endereco_qr(codigo: str, qual: str = "fotos") -> str:
     base = (config.url_publica or "https://acesso.natallumen.com").rstrip("/")
-    return f"{base}/acesso/f/{codigo}"
+    return f"{base}/acesso/{CAMINHO_QR[qual]}/{codigo}"
+
+
+def _quando(momento: datetime | None) -> str:
+    return momento.astimezone(FUSO).strftime("%d/%m %H:%M") if momento else ""
 
 
 def _celular_formatado(d: str) -> str:
@@ -165,7 +212,7 @@ def _edicao_do_painel(db: Session, ctx, edicao_id: int) -> Edicao:
     if not ctx.e_coordenacao_geral(edicao_id):
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
-            "Os visitantes do evento sao da coordenacao geral.",
+            "O credenciamento do evento e da coordenacao geral.",
         )
     edicao = db.get(Edicao, edicao_id)
     if edicao is None:
@@ -197,6 +244,12 @@ def _faltam_apadrinhar(db: Session, edicao: Edicao) -> int:
     return max(faltam, 0)
 
 
+def _tipo(voluntario: bool | None) -> str:
+    if voluntario is None:
+        return ""
+    return "Voluntário" if voluntario else "Visitante"
+
+
 def _whatsapp_ajuda() -> str | None:
     numero = re.sub(r"\D", "", config.whatsapp_coordenacao)
     if not numero:
@@ -209,29 +262,48 @@ def _whatsapp_ajuda() -> str | None:
 def edicao_publica(codigo: str, db: BD):
     """Confere o QR Code antes de a pessoa preencher. Sem sessao.
 
-    Nao diz quantos visitantes ha, nem o link das fotos.
+    Nao diz quantas pessoas ja fizeram o check-in, nem o link das fotos.
     """
     return EdicaoPublica(edicao=_edicao_por_codigo(db, codigo).nome)
 
 
-@router.post("/publico/{codigo}", response_model=CadastroFeito)
-def cadastrar(codigo: str, dados: CadastroVisitante, db: BD):
-    """Grava o visitante e devolve o link das fotos (ou nulo, se a galeria
-    ainda nao estiver pronta).
+@router.post("/publico/{codigo}", response_model=CheckinFeito)
+def credenciar(codigo: str, dados: Credenciamento, db: BD):
+    """O check-in pelo QR Code da entrada. Sem sessao.
 
-    Sem sessao. O mesmo celular na mesma edicao atualiza o nome, sem duplicar.
+    O mesmo WhatsApp na mesma edicao atualiza a linha, sem duplicar: e a mesma
+    pessoa voltando no outro dia, ou corrigindo um dado.
     """
     edicao = _edicao_por_codigo(db, codigo)
+    agora = datetime.now(UTC)
+    campos = {
+        "nome": dados.nome,
+        "nascimento": dados.nascimento,
+        "voluntario": dados.membro,
+        "consentimento_em": agora,
+        "checkin_em": agora,
+    }
     db.execute(
         insert(Visitante)
-        .values(edicao_id=edicao.id, nome=dados.nome, celular=dados.celular)
-        .on_conflict_do_update(
-            constraint="uq_visitantes_edicao_celular",
-            set_={"nome": dados.nome},
-        )
+        .values(edicao_id=edicao.id, celular=dados.whatsapp, **campos)
+        .on_conflict_do_update(constraint="uq_visitantes_edicao_celular", set_=campos)
     )
     db.commit()
-    return CadastroFeito(
+    return CheckinFeito(
+        nome=dados.nome,
+        voluntario=dados.membro,
+        edicao=edicao.nome,
+        checkin_em=agora.astimezone(FUSO).strftime("%d/%m às %H:%M"),
+    )
+
+
+@router.get("/publico/{codigo}/fotos", response_model=PaginaFotos)
+def pagina_fotos(codigo: str, db: BD):
+    """A pagina do QR das fotos. Sem sessao e sem perguntar nada: o contato
+    ja ficou no credenciamento, na entrada."""
+    edicao = _edicao_por_codigo(db, codigo)
+    return PaginaFotos(
+        edicao=edicao.nome,
         link_fotos=edicao.link_fotos,
         faltam=_faltam_apadrinhar(db, edicao),
         whatsapp_ajuda=_whatsapp_ajuda(),
@@ -241,10 +313,10 @@ def cadastrar(codigo: str, dados: CadastroVisitante, db: BD):
 # ------------------------------------------------------------------ painel
 @router.get("", response_model=Visitantes)
 def listar(edicao_id: int, db: BD, ctx: Contexto):
-    """O QR Code da edicao, o link das fotos e a lista de visitantes.
+    """Os QR Codes da edicao, o link das fotos e o credenciamento.
 
-    Abrir a tela cria o codigo do QR, se a edicao ainda nao tem — e ali que a
-    coordenacao vai busca-lo para mandar a grafica.
+    Abrir a tela cria o codigo dos QR, se a edicao ainda nao tem: e ali que a
+    coordenacao vai busca-los para mandar a grafica.
     """
     edicao = _edicao_do_painel(db, ctx, edicao_id)
     if not edicao.codigo_fotos:
@@ -254,19 +326,24 @@ def listar(edicao_id: int, db: BD, ctx: Contexto):
     visitantes = db.scalars(
         select(Visitante)
         .where(Visitante.edicao_id == edicao_id)
-        .order_by(Visitante.criado_em.desc(), Visitante.id.desc())
+        .order_by(
+            func.coalesce(Visitante.checkin_em, Visitante.criado_em).desc(), Visitante.id.desc()
+        )
     ).all()
 
     return Visitantes(
         codigo_fotos=edicao.codigo_fotos,
-        endereco_qr=_endereco_qr(edicao.codigo_fotos),
+        endereco_credenciamento=_endereco_qr(edicao.codigo_fotos, "credenciamento"),
+        endereco_fotos=_endereco_qr(edicao.codigo_fotos, "fotos"),
         link_fotos=edicao.link_fotos,
         visitantes=[
             VisitanteOut(
                 id=v.id,
                 nome=v.nome,
                 celular=_celular_formatado(v.celular),
-                criado_em=v.criado_em.astimezone(FUSO).strftime("%d/%m %H:%M"),
+                nascimento=v.nascimento.strftime("%d/%m/%Y") if v.nascimento else None,
+                voluntario=v.voluntario,
+                checkin_em=_quando(v.checkin_em or v.criado_em),
             )
             for v in visitantes
         ],
@@ -297,15 +374,16 @@ def baixar_qrcode(
     db: BD,
     ctx: Contexto,
     formato: Annotated[str, Query(pattern="^(png|svg)$")] = "png",
+    qual: Annotated[str, Query(pattern="^(credenciamento|fotos)$")] = "fotos",
 ):
-    """O QR Code das pulseiras. PNG para conferir; SVG para a grafica, que
-    aumenta sem perder nitidez."""
+    """Um dos dois QR Codes: o da entrada (credenciamento) ou o das fotos.
+    PNG para conferir; SVG para a grafica, que aumenta sem perder nitidez."""
     edicao = _edicao_do_painel(db, ctx, edicao_id)
     codigo = _garantir_codigo(db, edicao)
     db.commit()
 
     qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=2, box_size=24)
-    qr.add_data(_endereco_qr(codigo))
+    qr.add_data(_endereco_qr(codigo, qual))
     qr.make(fit=True)
     buffer = io.BytesIO()
     if formato == "svg":
@@ -314,7 +392,7 @@ def baixar_qrcode(
     else:
         qr.make_image(fill_color="#153377", back_color="white").save(buffer)
         tipo = "image/png"
-    nome = f"QR_PULSEIRA_NATAL_LUMEN_{edicao.ano}.{formato}"
+    nome = f"QR_{qual.upper()}_NATAL_LUMEN_{edicao.ano}.{formato}"
     return Response(
         content=buffer.getvalue(),
         media_type=tipo,
@@ -324,13 +402,13 @@ def baixar_qrcode(
 
 @router.get("/planilha")
 def baixar_planilha(edicao_id: int, db: BD, ctx: Contexto):
-    """A planilha (.xlsx) dos visitantes da edicao."""
+    """A planilha (.xlsx) do credenciamento da edicao."""
     edicao = _edicao_do_painel(db, ctx, edicao_id)
 
     livro = Workbook()
     aba = livro.active
-    aba.title = "Visitantes"
-    aba.append(["Nome", "Celular", "Cadastro"])
+    aba.title = "Credenciamento"
+    aba.append(["Nome", "Tipo", "WhatsApp", "Nascimento", "Check-in"])
     for c in aba[1]:
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", fgColor="153377")
@@ -340,13 +418,14 @@ def baixar_planilha(edicao_id: int, db: BD, ctx: Contexto):
         aba.append(
             [
                 v.nome,
+                _tipo(v.voluntario),
                 _celular_formatado(v.celular),
-                v.criado_em.astimezone(FUSO).strftime("%d/%m/%Y %H:%M"),
+                v.nascimento.strftime("%d/%m/%Y") if v.nascimento else "",
+                (v.checkin_em or v.criado_em).astimezone(FUSO).strftime("%d/%m/%Y %H:%M"),
             ]
         )
-    aba.column_dimensions["A"].width = 38
-    aba.column_dimensions["B"].width = 18
-    aba.column_dimensions["C"].width = 18
+    for coluna, largura in zip("ABCDE", (38, 14, 18, 14, 18), strict=True):
+        aba.column_dimensions[coluna].width = largura
 
     registrar(
         db, "baixar_planilha_visitantes", usuario_id=ctx.usuario.id, detalhes={"edicao_id": edicao_id}
@@ -358,6 +437,6 @@ def baixar_planilha(edicao_id: int, db: BD, ctx: Contexto):
         content=buffer.getvalue(),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={
-            "Content-Disposition": f'attachment; filename="VISITANTES_NATAL_LUMEN_{edicao.ano}.xlsx"'
+            "Content-Disposition": f'attachment; filename="CREDENCIAMENTO_NATAL_LUMEN_{edicao.ano}.xlsx"'
         },
     )

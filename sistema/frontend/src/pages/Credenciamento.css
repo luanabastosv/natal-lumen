@@ -1,0 +1,116 @@
+/* Credenciamento do evento: a lista e a janela dos QR Codes. */
+
+.credenciamento__tabela td {
+  vertical-align: middle;
+}
+
+.credenciamento__nome {
+  font-weight: 700;
+}
+
+.credenciamento__tabela {
+  margin-top: var(--space-3);
+}
+
+/* No celular a tabela cabe na tela: o nome corta com reticencias. */
+.credenciamento__tabela--estreita {
+  table-layout: fixed;
+}
+
+.credenciamento__tabela--estreita .credenciamento__nome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.credenciamento__tabela--estreita th:not(:first-child),
+.credenciamento__tabela--estreita td:not(:first-child) {
+  width: 92px;
+}
+
+.credenciamento__qr-titulo {
+  margin: 0 0 var(--space-1);
+  font-size: var(--size-body);
+}
+
+.credenciamento__qr-texto {
+  margin: 0 0 var(--space-3);
+  font-size: var(--size-small);
+  color: var(--text-on-light-secondary);
+}
+
+.credenciamento__fixo {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.credenciamento__explica {
+  margin: 0 0 var(--space-5);
+  color: var(--text-on-light-secondary);
+}
+
+.credenciamento__bloco {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+  margin-bottom: var(--space-5);
+}
+
+.credenciamento__qr {
+  width: 148px;
+  height: 148px;
+  border-radius: 10px;
+  background: var(--white);
+}
+
+.credenciamento__endereco {
+  display: block;
+  margin-bottom: var(--space-3);
+  font-size: 13px;
+  color: var(--text-on-light-secondary);
+  overflow-wrap: anywhere;
+}
+
+.credenciamento__botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.credenciamento__bloco + .credenciamento__bloco {
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--navy-100);
+}
+
+.credenciamento__link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: start;
+}
+
+.credenciamento__link .botao {
+  margin-top: 26px;
+}
+
+@media (max-width: 600px) {
+  .credenciamento__bloco {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+
+  .credenciamento__bloco + .credenciamento__bloco {
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--navy-100);
+}
+
+.credenciamento__link {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .credenciamento__link .botao {
+    margin-top: 0;
+  }
+}
