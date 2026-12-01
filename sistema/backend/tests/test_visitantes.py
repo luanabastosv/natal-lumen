@@ -172,6 +172,11 @@ def main() -> None:
                  and v.consentimento_em is not None and v.checkin_em is not None,
                  f"{v and v.nome!r} {v and v.celular!r} {v and v.nascimento}")
 
+        r = checkin(anon, cod, "MARIA DA silva souza", "85 9 1234 5678")
+        verifica("o nome sai com maiuscula em cada nome (e 'da' minusculo)",
+                 r.json().get("nome") == "Maria da Silva Souza", r.text)
+        db.execute(delete(Visitante).where(Visitante.celular == "85912345678")); db.commit()
+
         r = checkin(anon, cod, "Luana B.", "85 9 8888 7777", membro=False)
         db.expire_all()
         n = db.scalar(select(func.count()).where(Visitante.edicao_id == edicao.id))

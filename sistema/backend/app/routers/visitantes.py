@@ -44,6 +44,7 @@ from app.models.tipos import TipoApadrinhamento
 from app.seguranca.dependencias import Contexto
 from app.servicos.apadrinhamento import CONFIRMADO
 from app.servicos.log import registrar
+from app.servicos.nomes import nome_proprio
 
 router = APIRouter(prefix="/visitantes", tags=["visitantes"])
 
@@ -69,7 +70,9 @@ class Credenciamento(BaseModel):
     @field_validator("nome")
     @classmethod
     def _nome(cls, v: str) -> str:
-        v = re.sub(r"\s+", " ", v).strip()
+        # Cada um digita de um jeito ("MARIA DA SILVA", "joao souza"); a lista
+        # e o ingresso mostram todos na mesma grafia do resto do sistema.
+        v = nome_proprio(v)
         if len(v) < 2:
             raise ValueError("Escreva o seu nome.")
         return v
