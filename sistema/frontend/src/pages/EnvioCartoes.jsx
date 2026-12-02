@@ -59,6 +59,9 @@ function textoDoLembrete(nome, data) {
 // seis chamadas ao BotConversa, e assim a tela mostra o andamento e nenhum
 // pedido estoura o tempo limite.
 const POR_PEDIDO = 5;
+// Quantos convites sai por vez no botao principal. Em levas, para o
+// atendimento do BotConversa nao receber todas as respostas ao mesmo tempo.
+const LEVA = 40;
 const CHAVE_TELEFONE = "nl_telefone_teste";
 
 function telefoneGuardado() {
@@ -102,7 +105,8 @@ export default function EnvioCartoes() {
   // O dia cuja mensagem esta aberta na janela. Fora dela, null.
   const [mensagemDe, definirMensagemDe] = useState(null);
   // O envio em lote: confirmar -> andamento -> resultado.
-  const [confirmando, definirConfirmando] = useState(false);
+  // null, ou quantos padrinhos o envio confirmado vai alcancar
+  const [confirmando, definirConfirmando] = useState(null);
   const [andamento, definirAndamento] = useState(null);
   const [resultado, definirResultado] = useState(null);
   // O padrinho cuja imagem esta aberta, e o do teste.
@@ -154,15 +158,20 @@ export default function EnvioCartoes() {
     (p) => !instituicao || p.cartoes.some((c) => String(c.instituicao_id) === instituicao),
   );
   const contagem = (s) => daInstituicao.filter((p) => p.situacao === s).length;
-  const aEnviar = daInstituicao.filter((p) => p.situacao === "pronto" && !p.enviado_em);
+  // Quem falhou vai para o fim da fila: assim uma leva nao fica tentando os
+  // mesmos numeros com problema e travando quem ainda nem foi tentado.
+  const aEnviar = daInstituicao
+    .filter((p) => p.situacao === "pronto" && !p.enviado_em)
+    .sort((a, b) => Number(Boolean(a.erro_envio)) - Number(Boolean(b.erro_envio)));
+  const proximaLeva = Math.min(LEVA, aEnviar.length);
   const jaEnviados = daInstituicao.filter((p) => p.enviado_em).length;
   const disparoLigado = Boolean(dia?.disparo_ligado);
   // O lote so vale na producao; aqui no computador de testes, so o teste.
   const emLote = Boolean(dia?.envio_em_lote);
 
-  async function enviarTodos() {
-    const ids = aEnviar.map((p) => p.padrinho_id);
-    definirConfirmando(false);
+  async function enviar(quantos) {
+    const ids = aEnviar.slice(0, quantos).map((p) => p.padrinho_id);
+    definirConfirmando(null);
     definirAndamento({ feitos: 0, total: ids.length });
     const soma = { enviados: 0, falhas: [], pulados: 0 };
     try {
@@ -303,7 +312,17 @@ export default function EnvioCartoes() {
               )}
 
               {!semDia && (
-                <div className="barra-acoes__ponta">
+                <div className="barra-acoes__ponta barra-acoes__ponta--cheia-no-celular">
+                  {!andamento && aEnviar.length > LEVA && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={!emLote}
+                      onClick={() => definirConfirmando(aEnviar.length)}
+                    >
+                      Enviar todos ({aEnviar.length})
+                    </Button>
+                  )}
                   <Button
                     size="sm"
                     disabled={!emLote || aEnviar.length === 0 || Boolean(andamento)}
@@ -314,11 +333,13 @@ export default function EnvioCartoes() {
                           ? "Fora da produção o envio aos padrinhos fica desligado. Use “Enviar teste para mim” no menu de cada padrinho."
                           : "O envio pelo BotConversa não está configurado neste servidor."
                     }
-                    onClick={() => definirConfirmando(true)}
+                    onClick={() => definirConfirmando(proximaLeva)}
                   >
                     {andamento
                       ? `Enviando ${andamento.feitos} de ${andamento.total}...`
-                      : `Enviar aos ${aEnviar.length} prontos`}
+                      : aEnviar.length > LEVA
+                        ? `Enviar os próximos ${LEVA}`
+                        : `Enviar aos ${aEnviar.length} prontos`}
                   </Button>
                 </div>
               )}
@@ -477,24 +498,26 @@ export default function EnvioCartoes() {
             </Modal>
           )}
 
-          {confirmando && (
+          {confirmando !== null && (
             <Modal
               rotulo="Enviar convite"
               titulo={rotuloDia(dia.data, dia.descricao)}
-              aoFechar={() => definirConfirmando(false)}
+              aoFechar={() => definirConfirmando(null)}
               rodape={
                 <>
-                  <Button variant="ghost" onClick={() => definirConfirmando(false)}>
+                  <Button variant="ghost" onClick={() => definirConfirmando(null)}>
                     Cancelar
                   </Button>
-                  <Button onClick={enviarTodos}>Enviar a {aEnviar.length}</Button>
+                  <Button onClick={() => enviar(confirmando)}>Enviar a {confirmando}</Button>
                 </>
               }
             >
               <p>
-                O convite vai para <strong>{aEnviar.length} padrinho(s)</strong> deste dia
+                O convite vai para <strong>{confirmando} padrinho(s)</strong> deste dia
                 {instituicao ? ", só da instituição escolhida" : ""}, pelo WhatsApp do
                 apadrinhamento online.
+                {confirmando < aEnviar.length &&
+                  ` Depois desta leva, ainda faltam ${aEnviar.length - confirmando}.`}
               </p>
               <p className="campo__dica">
                 Não dá para desfazer depois de enviado. Quem já recebeu não recebe de novo. Deixe
