@@ -334,6 +334,11 @@ export default function Cartoes() {
             tipo: abaTipo,
             edicao_id: edicaoAtiva,
             instituicao_id: pasta.instituicao_id,
+            // A pasta mostra TODOS os cartoes dela, sem paginacao. Sem isto o
+            // servidor mandava so os 50 primeiros, e numa escola de 72 os
+            // outros 22 sumiam da tela (CSL Jangurussu, 02/12/2026). 200 e o
+            // teto do servidor; a maior pasta hoje tem 95.
+            por_pagina: 200,
           }),
         );
       }
