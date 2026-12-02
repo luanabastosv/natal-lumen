@@ -12,7 +12,8 @@ criancas daquele dia — ver docs/LEMBRETE_DO_EVENTO.md, onde esta o texto.
 
 **Cartao sinalizado nao sai.** A coordenacao da monitoria confere os cartoes
 e sinaliza os que nao podem ir (routers/cartoes.py, "nao enviar"); o padrinho
-de um cartao sinalizado fica "nao enviar" e sai do envio daquele dia.
+de um cartao sinalizado fica "nao enviar" e sai do envio daquele dia. E so
+sai quem tem TODOS os cartoes conferidos: antes disso, "a conferir".
 
 **So sai quando esta tudo pronto.** Um padrinho com tres criancas no sabado e
 dois cartoes subidos fica "em progresso": mandar o lembrete com dois cartoes e
@@ -61,13 +62,18 @@ router = APIRouter(prefix="/lembretes", tags=["lembretes"])
 BD = Annotated[Session, Depends(get_db)]
 Enviar = Annotated[ContextoAcesso, Depends(exige_permissao("enviar_cartoes"))]
 
-def _situacao(faltam: int, whatsapp_valido: bool, sinalizado: bool = False) -> str:
+def _situacao(
+    faltam: int, whatsapp_valido: bool, sinalizado: bool = False, a_conferir: int = 0
+) -> str:
     # Sinalizado vence tudo: mesmo com os outros cartoes prontos, este padrinho
     # nao recebe o convite (pedido da Luana em 02/12/2026).
     if sinalizado:
         return "nao_enviar"
     if faltam:
         return "em_progresso"
+    # So sai o que a coordenacao da monitoria ja conferiu (02/12/2026).
+    if a_conferir:
+        return "a_conferir"
     return "pronto" if whatsapp_valido else "sem_whatsapp"
 
 
@@ -169,6 +175,7 @@ def _montar(db: Session, edicao_id: int, padrinho_id: int | None = None) -> list
                         instituicao=a.crianca.instituicao.nome,
                         tipo=a.tipo,
                         cartao_id=cartao.id if cartao else None,
+                        conferido=bool(cartao and cartao.conferido_em),
                         nao_enviar=bool(cartao and cartao.nao_enviar_em),
                         nao_enviar_motivo=cartao.nao_enviar_motivo if cartao else None,
                     )
@@ -184,7 +191,12 @@ def _montar(db: Session, edicao_id: int, padrinho_id: int | None = None) -> list
                     whatsapp_valido=valido,
                     cartoes=itens,
                     faltam=faltam,
-                    situacao=_situacao(faltam, valido, any(c.nao_enviar for c in itens)),
+                    situacao=_situacao(
+                        faltam,
+                        valido,
+                        any(c.nao_enviar for c in itens),
+                        sum(1 for c in itens if c.cartao_id and not c.conferido),
+                    ),
                     outros_dias=dias_do_padrinho[pid] - 1,
                     enviado_em=enviado_em,
                     erro_envio=None if enviado_em else erros.get((pid, dia_id)),

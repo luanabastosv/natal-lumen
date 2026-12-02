@@ -77,10 +77,13 @@ function telefoneGuardado() {
 const SITUACOES = {
   pronto: { rotulo: "Pronto", plural: "prontos", classe: "etiqueta--ok", ordem: 0 },
   sem_whatsapp: { rotulo: "Sem WhatsApp", plural: "sem WhatsApp", classe: "etiqueta--parado", ordem: 1 },
-  em_progresso: { rotulo: "Em progresso", plural: "em progresso", classe: "etiqueta--espera", ordem: 2 },
+  // Os cartoes subiram, mas a coordenacao da monitoria ainda nao conferiu
+  // todos: so sai o que ja foi conferido.
+  a_conferir: { rotulo: "A conferir", plural: "a conferir", classe: "etiqueta--espera", ordem: 2 },
+  em_progresso: { rotulo: "Em progresso", plural: "em progresso", classe: "etiqueta--espera", ordem: 3 },
   // A coordenacao da monitoria sinalizou um cartao deste padrinho na
   // conferencia (tela de cartoes). Nao sai pelo envio.
-  nao_enviar: { rotulo: "Não enviar", plural: "não enviar", classe: "etiqueta--parado", ordem: 3 },
+  nao_enviar: { rotulo: "Não enviar", plural: "não enviar", classe: "etiqueta--parado", ordem: 4 },
 };
 
 /** Os cartoes sinalizados, para o titulo da etiqueta: "EE10 cesta (pediu um celular)". */
@@ -443,6 +446,16 @@ export default function EnvioCartoes() {
                                   title={`Cartão sinalizado na conferência: ${sinalizados(p)}`}
                                 >
                                   Não enviar
+                                </span>
+                              ) : p.situacao === "a_conferir" ? (
+                                <span
+                                  className="etiqueta etiqueta--espera"
+                                  title={`Falta conferir: ${p.cartoes
+                                    .filter((c) => c.cartao_id && !c.conferido)
+                                    .map((c) => `${c.crianca_codigo} ${c.tipo}`)
+                                    .join(", ")}`}
+                                >
+                                  A conferir
                                 </span>
                               ) : p.erro_envio ? (
                                 <span className="etiqueta etiqueta--parado" title={p.erro_envio}>
