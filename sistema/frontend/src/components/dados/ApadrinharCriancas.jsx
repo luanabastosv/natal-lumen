@@ -206,19 +206,28 @@ export default function ApadrinharCriancas({
       usuario.vinculos.find((v) => v.edicao_id === padrinho.edicao_id)
         ?.so_criancas_atribuidas,
     );
-  const [carregandoLista, definirCarregandoLista] = useState(modoLista);
+  /* Quem coordena tambem pode ter criancas atribuidas a si (02/12/2026): a
+     coordenacao capta como qualquer comissario. Essas aparecem prontas na
+     lista, como para o comissario, e a busca por codigo continua em cima para
+     o resto da edicao. Sem nenhuma atribuida, fica so a busca. */
+  const [carregandoLista, definirCarregandoLista] = useState(true);
+  // Os codigos que vieram da lista atribuida: nao saem com o X, porque nao
+  // foram procurados.
+  const [daMinhaLista, definirDaMinhaLista] = useState(() => new Set());
 
   useEffect(() => {
-    if (!modoLista) return undefined;
     let valido = true;
     (async () => {
       try {
         // Pagina a pagina ate o fim: a lista de um comissario e curta, mas o
-        // servidor entrega no maximo 200 por vez.
+        // servidor entrega no maximo 200 por vez. Para o comissario o
+        // servidor ja recorta as dele; para quem coordena, o filtro pede as
+        // atribuidas a ele (cesta ou festa).
         const todas = [];
         for (let pagina = 1; ; pagina += 1) {
           const r = await listarCriancas({
             edicao_id: padrinho.edicao_id,
+            ...(modoLista ? {} : { comissario_id: usuario.id }),
             pagina,
             por_pagina: 200,
           });
@@ -227,9 +236,18 @@ export default function ApadrinharCriancas({
         }
         if (!valido) return;
         todas.sort((a, b) => a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true }));
-        definirResultados(todas.map((c) => ({ codigo: c.codigo, crianca: c })));
+        definirDaMinhaLista(new Set(todas.map((c) => c.codigo)));
+        // Por cima do que ja tiver sido procurado enquanto a lista carregava.
+        definirResultados((atual) => {
+          const ja = new Set(todas.map((c) => c.codigo));
+          return [
+            ...todas.map((c) => ({ codigo: c.codigo, crianca: c })),
+            ...atual.filter((r) => !ja.has(r.codigo)),
+          ];
+        });
       } catch (e) {
-        if (valido) definirErro(e.message);
+        // Para quem coordena a lista e uma ajuda: sem ela, fica a busca.
+        if (valido && modoLista) definirErro(e.message);
       } finally {
         if (valido) definirCarregandoLista(false);
       }
@@ -237,7 +255,8 @@ export default function ApadrinharCriancas({
     return () => {
       valido = false;
     };
-  }, [modoLista, padrinho.edicao_id]);
+  }, [modoLista, padrinho.edicao_id, usuario.id]);
+  const temMinhaLista = daMinhaLista.size > 0;
 
   const achadas = resultados.filter((r) => r.crianca);
   const escolhas = achadas.flatMap((r) =>
@@ -780,8 +799,9 @@ export default function ApadrinharCriancas({
     return (
       <>
         <p className="campo__dica" style={{ marginTop: 0 }}>
-          Busque pelo código da criança — várias de uma vez, separadas por
-          vírgula.
+          {temMinhaLista
+            ? "As crianças da sua lista estão abaixo. Para outra criança, busque pelo código, várias de uma vez separadas por vírgula."
+            : "Busque pelo código da criança, várias de uma vez separadas por vírgula."}
           {soMinhaLista && " Você apadrinha só as crianças da sua lista."}
         </p>
 
@@ -810,7 +830,11 @@ export default function ApadrinharCriancas({
           </Button>
         </div>
 
-        {resultados.length > 0 && listaDeCriancas()}
+        {carregandoLista && resultados.length === 0 ? (
+          <Carregando>Buscando as suas crianças...</Carregando>
+        ) : (
+          resultados.length > 0 && listaDeCriancas()
+        )}
       </>
     );
   }
@@ -949,7 +973,7 @@ export default function ApadrinharCriancas({
       <div className="ficha__lista" style={{ marginTop: "var(--space-4)" }}>
         {/* Na lista do comissario, "em todas" marcaria a lista inteira dele
             para um padrinho so — nunca e o que se quer. */}
-        {achadas.length > 1 && !modoLista && (
+        {achadas.length > 1 && !modoLista && !temMinhaLista && (
           <div className="ficha__linha ficha__linha--cabecalho">
             <span className="ficha__linha-nome">{achadas.length} crianças</span>
             <span className="ficha__linha-acoes apadrinhar__escolhas">
@@ -1065,7 +1089,7 @@ export default function ApadrinharCriancas({
                   })}
                 {/* Tirar so faz sentido no que foi procurado: a lista do
                     comissario e a lista dele, e nao uma busca. */}
-                {!modoLista && (
+                {!modoLista && !daMinhaLista.has(r.codigo) && (
                   <BotaoIcone
                     titulo={`Tirar ${c ? c.nome : r.codigo} da lista`}
                     tamanho={comoPagina ? "md" : "sm"}

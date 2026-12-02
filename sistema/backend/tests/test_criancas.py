@@ -1116,6 +1116,17 @@ def main() -> None:
         verifica("e sao exatamente as dela",
                  all(c["comissario_id"] == bia.id for c in r.json()["itens"]), r.text[:160])
 
+        # Responsavel so pela festa tambem conta: o filtro e por quem responde
+        # pela crianca, na cesta ou na festa.
+        r = cc.post("/criancas/lote", json={"criancas": resto[:1], "comissario_festa_id": bia.id})
+        verifica("poe a Bia so na festa de outra crianca", r.status_code == 200, r.text[:140])
+        r = cc.get("/criancas", params={"comissario_id": bia.id, "por_pagina": 100})
+        verifica("o filtro traz tambem a crianca em que ela e so da festa",
+                 r.json()["total"] == len(metade) + 1
+                 and resto[0] in [c["id"] for c in r.json()["itens"]],
+                 r.text[:160])
+        cc.post("/criancas/lote", json={"criancas": resto[:1], "comissario_festa_id": None})
+
         r = cc.get("/criancas", params={
             "instituicao_id": inst_a.id, "sem_comissario": "true", "por_pagina": 100,
         })

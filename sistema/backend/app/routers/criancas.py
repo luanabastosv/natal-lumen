@@ -464,8 +464,14 @@ def listar(
             status.HTTP_403_FORBIDDEN,
             "Este perfil nao trabalha com comissario responsavel.",
         )
+    # O comissario responde pela cesta OU pela festa: filtrar por ele traz as
+    # duas, como a contagem "minhas" la embaixo. So a cesta deixava de fora
+    # quem pegou a crianca so na campanha da festa.
     if comissario_id is not None:
-        condicao = condicao & (Crianca.comissario_id == comissario_id)
+        condicao = condicao & or_(
+            Crianca.comissario_id == comissario_id,
+            Crianca.comissario_festa_id == comissario_id,
+        )
     if sem_comissario:
         condicao = condicao & Crianca.comissario_id.is_(None)
 
