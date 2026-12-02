@@ -75,6 +75,24 @@ class Cartao(Base):
     enviado_em: Mapped[MomentoOpcional]
     criado_em: Mapped[CriadoEm]
 
+    # A conferencia da coordenacao da monitoria, desde 02/12/2026: alguem ja
+    # olhou este cartao. Vale tanto para o "esta ok" quanto para o "nao enviar".
+    conferido_em: Mapped[MomentoOpcional]
+    conferido_por: Mapped[int | None] = mapped_column(
+        ForeignKey("usuarios.id", ondelete="SET NULL")
+    )
+
+    # "Nao enviar ao padrinho", desde 02/12/2026. A coordenacao da monitoria
+    # confere os cartoes subidos e sinaliza o que nao pode ir: a crianca pediu
+    # algo, o desenho nao tem sentido... Preenchido = o padrinho deste cartao
+    # nao recebe o convite do evento (routers/lembretes.py), e a imagem do
+    # convite nunca mostra este cartao. O motivo e opcional.
+    nao_enviar_em: Mapped[MomentoOpcional]
+    nao_enviar_por: Mapped[int | None] = mapped_column(
+        ForeignKey("usuarios.id", ondelete="SET NULL")
+    )
+    nao_enviar_motivo: Mapped[str | None] = mapped_column(Text)
+
     crianca: Mapped["Crianca"] = relationship(back_populates="cartoes")  # noqa: F821
 
 

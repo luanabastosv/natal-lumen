@@ -21,6 +21,9 @@ class CartaoDoLembrete(BaseModel):
     tipo: str
     # Nulo = o cartao ainda nao subiu. E o que deixa o padrinho em progresso.
     cartao_id: int | None = None
+    # A coordenacao da monitoria sinalizou este cartao na conferencia.
+    nao_enviar: bool = False
+    nao_enviar_motivo: str | None = None
 
 
 class LembretePadrinho(BaseModel):
@@ -37,6 +40,7 @@ class LembretePadrinho(BaseModel):
     # pronto        todos os cartoes subiram e ha WhatsApp: pode sair
     # sem_whatsapp  os cartoes estao todos aqui, falta o numero
     # em_progresso  ainda falta cartao subir
+    # nao_enviar    algum cartao foi sinalizado na conferencia: nao sai
     situacao: str
     # Em quantos OUTROS dias este padrinho tambem tem lembrete. E o que a tela
     # usa para avisar que ele vai receber mais de uma mensagem.

@@ -168,6 +168,24 @@ body {
   background: #922b21;
 }
 
+/* Acao que TIRA algo de um fluxo, mas ainda pede confirmacao: contorno
+   vermelho, fundo branco. Nao pode ser azul, que e a cor do "seguir" (as
+   setas do visualizador, os botoes principais); e nao e o vermelho cheio,
+   que fica para o botao que confirma. Primeiro uso: "Nao enviar ao padrinho". */
+.botao--alerta {
+  background: var(--white);
+  border-color: #c0392b;
+  color: #a93226;
+}
+
+.botao--alerta:not(.botao--inativo):hover {
+  background: #fdecec;
+}
+
+.botao--alerta:not(.botao--inativo):active {
+  background: #f9d6d3;
+}
+
 .botao--inativo {
   background: var(--color-disabled-bg);
   border-color: transparent;
@@ -8967,4 +8985,126 @@ button.checkin-lista__botao:not(:disabled):active {
   font-size: 13px;
   font-weight: 700;
   color: var(--navy-700);
+}
+
+/* ---------- "Nao enviar ao padrinho", no rodape da janela do cartao ----------
+   A conferencia da coordenacao da monitoria. O icone de atencao abre a linha,
+   sem faixa colorida na lateral. */
+.nao-enviar > .mensagem {
+  margin: 0 0 var(--space-2);
+}
+
+.nao-enviar__linha {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.nao-enviar__linha--fim {
+  justify-content: flex-end;
+}
+
+.nao-enviar__confirmar {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.nao-enviar__confirmar .nao-enviar__linha {
+  justify-content: flex-end;
+}
+
+.nao-enviar__conferido {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  font-size: var(--size-caption);
+  color: var(--text-on-light-muted);
+}
+
+.nao-enviar__conferido svg {
+  flex: none;
+  color: var(--color-primary);
+}
+
+.nao-enviar__pergunta {
+  margin: 0;
+  color: var(--navy-900);
+}
+
+.nao-enviar__aviso {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--navy-900);
+}
+
+.nao-enviar__aviso svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* No celular a janela do cartao ocupa a tela inteira e NUNCA rola: o topo, a
+   imagem no espaco que sobra e o rodape com o botao, sempre a vista. Os dados
+   (instituicao, tipo, datas) saem: o titulo e o rotulo ja dizem de quem e o
+   cartao e de que tipo, e eram eles que empurravam o botao para fora. */
+@media (max-width: 560px) {
+  .modal-fundo:has(.visualizador) {
+    padding: 0;
+  }
+
+  .modal--largo:has(.visualizador) {
+    max-width: none;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+
+  .modal--largo:has(.visualizador) .modal__topo {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .modal--largo:has(.visualizador) .modal__corpo {
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-2);
+    overflow: hidden;
+  }
+
+  .modal--largo:has(.visualizador) .visualizador {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .modal--largo:has(.visualizador) .imagem-zoom,
+  .modal--largo:has(.visualizador) .imagem-zoom__moldura {
+    height: 100%;
+  }
+
+  .modal--largo:has(.visualizador) .modal__corpo > .ficha {
+    display: none;
+  }
+
+  .modal--largo:has(.visualizador) .ficha__desistente,
+  .modal--largo:has(.visualizador) .visualizador__posicao {
+    margin: var(--space-1) 0;
+  }
+
+  .modal--largo:has(.visualizador) .modal__rodape {
+    padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
+  }
+
+  /* Botao na largura toda: o alvo maior possivel para o polegar. Na
+     confirmacao, Cancelar e Confirmar dividem a linha, meio a meio. */
+  .nao-enviar__linha--fim > .botao {
+    flex: 1;
+  }
+
+  .nao-enviar__confirmar .nao-enviar__linha > .botao {
+    flex: 1;
+  }
 }

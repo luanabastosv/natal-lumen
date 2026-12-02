@@ -78,7 +78,18 @@ const SITUACOES = {
   pronto: { rotulo: "Pronto", plural: "prontos", classe: "etiqueta--ok", ordem: 0 },
   sem_whatsapp: { rotulo: "Sem WhatsApp", plural: "sem WhatsApp", classe: "etiqueta--parado", ordem: 1 },
   em_progresso: { rotulo: "Em progresso", plural: "em progresso", classe: "etiqueta--espera", ordem: 2 },
+  // A coordenacao da monitoria sinalizou um cartao deste padrinho na
+  // conferencia (tela de cartoes). Nao sai pelo envio.
+  nao_enviar: { rotulo: "Não enviar", plural: "não enviar", classe: "etiqueta--parado", ordem: 3 },
 };
+
+/** Os cartoes sinalizados, para o titulo da etiqueta: "EE10 cesta (pediu um celular)". */
+function sinalizados(p) {
+  return p.cartoes
+    .filter((c) => c.nao_enviar)
+    .map((c) => `${c.crianca_codigo} ${c.tipo}${c.nao_enviar_motivo ? ` (${c.nao_enviar_motivo})` : ""}`)
+    .join(", ");
+}
 
 /** Os cartoes que faltam, do jeito que se procura na pilha: "EE10 festa". */
 function oQueFalta(p) {
@@ -425,6 +436,13 @@ export default function EnvioCartoes() {
                                   title={`Convite enviado em ${new Date(p.enviado_em).toLocaleString("pt-BR")}`}
                                 >
                                   Enviado
+                                </span>
+                              ) : p.situacao === "nao_enviar" ? (
+                                <span
+                                  className="etiqueta etiqueta--parado"
+                                  title={`Cartão sinalizado na conferência: ${sinalizados(p)}`}
+                                >
+                                  Não enviar
                                 </span>
                               ) : p.erro_envio ? (
                                 <span className="etiqueta etiqueta--parado" title={p.erro_envio}>

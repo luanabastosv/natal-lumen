@@ -6,9 +6,12 @@ import { PERGUNTAS, RESPOSTAS_PADRAO } from "../components/dados/autorizacao.js"
 import FaixaDeAbas from "../components/core/FaixaDeAbas.jsx";
 import {
   ArquivoIcone,
+  Atencao,
   ChevronDireita,
   ChevronEsquerda,
   ListaIcone,
+  Visto,
+  Xis,
 } from "../components/core/icones.jsx";
 import MenuAcoes from "../components/core/MenuAcoes.jsx";
 import Carregando from "../components/feedback/Carregando.jsx";
@@ -32,6 +35,9 @@ import {
   urlDaMiniaturaDaAutorizacao,
   apagarAutorizacao,
   apagarCartao,
+  liberarEnvio,
+  marcarConferido,
+  sinalizarNaoEnviar,
   trocarImagemDaAutorizacao,
   trocarImagemDoCartao,
 } from "../services/cartoes.js";
@@ -103,15 +109,80 @@ export default function Cartoes() {
     ? cartoes.itens.findIndex((c) => c.id === vendo.id && c.tipo === vendo.tipo)
     : -1;
 
+  // "Nao enviar ao padrinho", na janela do cartao. Dois passos de proposito:
+  // o botao abre a confirmacao (com o motivo, opcional), e so o "Confirmar"
+  // grava. Um toque solto, perto das setas, nao tira ninguem do envio.
+  const [confirmandoNaoEnviar, definirConfirmandoNaoEnviar] = useState(false);
+  const [motivoNaoEnviar, definirMotivoNaoEnviar] = useState("");
+  const [sinalizando, definirSinalizando] = useState(false);
+  const [erroNaoEnviar, definirErroNaoEnviar] = useState("");
+
   function irPara(passo) {
     const proximo = cartoes.itens[posicaoVendo + passo];
-    if (proximo) definirVendo(proximo);
+    if (proximo) {
+      definirVendo(proximo);
+      definirMotivoNaoEnviar("");
+      definirConfirmandoNaoEnviar(false);
+      definirErroNaoEnviar("");
+    }
+  }
+
+  /** Grava (ou desfaz) o "nao enviar" e troca o cartao na pasta e na janela,
+   *  sem recarregar: a conferencia segue para o proximo com as setas. */
+  async function marcarNaoEnviar(sinalizar) {
+    definirSinalizando(true);
+    definirErroNaoEnviar("");
+    try {
+      const atualizado = sinalizar
+        ? await sinalizarNaoEnviar(vendo.id, motivoNaoEnviar)
+        : await liberarEnvio(vendo.id);
+      definirCartoes((atual) => ({
+        ...atual,
+        itens: atual.itens.map((c) =>
+          c.id === atualizado.id && !ehAutorizacao(c) ? atualizado : c,
+        ),
+      }));
+      definirVendo(atualizado);
+      definirMotivoNaoEnviar("");
+      definirConfirmandoNaoEnviar(false);
+      notificar(
+        sinalizar
+          ? `O padrinho de ${atualizado.crianca_nome} não vai receber o convite.`
+          : `O cartão de ${atualizado.crianca_nome} voltou a poder ser enviado.`,
+      );
+    } catch (e) {
+      definirErroNaoEnviar(e.message);
+    } finally {
+      definirSinalizando(false);
+    }
+  }
+
+  /** "Cartao ok": marca conferido e ja passa para o proximo da pasta. E o
+   *  gesto que mais se repete na conferencia, entao e um toque so. No ultimo
+   *  cartao a janela fica nele, ja mostrando "Conferido". */
+  async function confirmarOk() {
+    definirSinalizando(true);
+    definirErroNaoEnviar("");
+    try {
+      const atualizado = await marcarConferido(vendo.id);
+      const novos = cartoes.itens.map((c) =>
+        c.id === atualizado.id && !ehAutorizacao(c) ? atualizado : c,
+      );
+      definirCartoes((atual) => ({ ...atual, itens: novos }));
+      definirVendo(novos[posicaoVendo + 1] ?? atualizado);
+    } catch (e) {
+      definirErroNaoEnviar(e.message);
+    } finally {
+      definirSinalizando(false);
+    }
   }
 
   // As setas do teclado tambem andam, com a janela aberta.
   useEffect(() => {
     if (!vendo) return undefined;
     const aoTeclar = (e) => {
+      // Escrevendo o motivo, a seta anda no texto, e nao de cartao.
+      if (e.target.closest?.("input, textarea")) return;
       if (e.key === "ArrowLeft") irPara(-1);
       if (e.key === "ArrowRight") irPara(1);
     };
@@ -652,6 +723,16 @@ export default function Cartoes() {
                       de={p.criancas}
                       tom="autorizacao"
                     />
+                    {/* A conferencia da coordenacao da monitoria: dos cartoes
+                        ja subidos (cesta + festa), quantos alguem ja olhou. */}
+                    {pode("conferir_cartoes") && (
+                      <Progresso
+                        rotulo="Conferidos"
+                        valor={p.conferidos}
+                        de={p.cesta + p.festa}
+                        tom="autorizacao"
+                      />
+                    )}
                   </span>
                 </span>
               </button>
@@ -705,6 +786,11 @@ export default function Cartoes() {
                 <span className="mural__codigo">{c.crianca_codigo}</span>
                 <span className="mural__nome">{c.crianca_nome}</span>
                 {c.crianca_desistiu_em && <EtiquetaDesistente />}
+                {c.nao_enviar_em ? (
+                  <span className="etiqueta etiqueta--parado">Não enviar</span>
+                ) : (
+                  c.conferido_em && <span className="etiqueta etiqueta--ok">Conferido</span>
+                )}
                 </button>
               </div>
             ))}
@@ -735,6 +821,11 @@ export default function Cartoes() {
                   <span className="cartoes-lista__nome">{c.crianca_nome}</span>
                 </span>
                 {c.crianca_desistiu_em && <EtiquetaDesistente />}
+                {c.nao_enviar_em ? (
+                  <span className="etiqueta etiqueta--parado">Não enviar</span>
+                ) : (
+                  c.conferido_em && <span className="etiqueta etiqueta--ok">Conferido</span>
+                )}
                 <span className={`etiqueta etiqueta--${c.tipo}`}>{NOME_DO_TIPO[c.tipo]}</span>
               </button>
 
@@ -819,7 +910,106 @@ export default function Cartoes() {
           rotulo={ehAutorizacao(vendo) ? "Autorização de" : `Cartão de ${vendo.tipo}`}
           titulo={vendo.crianca_nome}
           tamanho="largo"
-          aoFechar={() => definirVendo(null)}
+          aoFechar={() => {
+            definirVendo(null);
+            definirMotivoNaoEnviar("");
+            definirConfirmandoNaoEnviar(false);
+          }}
+          /* A conferencia da coordenacao da monitoria: o cartao que nao pode
+             ir (a crianca pediu algo, o desenho nao tem sentido) tira o
+             padrinho dele do envio do convite do evento. Mora no RODAPE, e
+             nao embaixo dos dados: fica sempre na tela, sem rolar, tambem no
+             celular. "Cartao ok" e um toque so e ja passa ao proximo; o "nao
+             enviar" pede confirmacao. */
+          rodape={
+            !ehAutorizacao(vendo) && pode("conferir_cartoes") ? (
+              <div className="nao-enviar">
+                <Mensagem>{erroNaoEnviar}</Mensagem>
+                {vendo.nao_enviar_em ? (
+                  <div className="nao-enviar__linha">
+                    <span className="nao-enviar__aviso">
+                      <Atencao t={18} />
+                      <span>
+                        <strong>Não enviar ao padrinho</strong>
+                        {vendo.nao_enviar_motivo && <> · {vendo.nao_enviar_motivo}</>}
+                      </span>
+                    </span>
+                    <Button
+                      variant="ghost"
+                      onClick={() => marcarNaoEnviar(false)}
+                      carregando={sinalizando}
+                    >
+                      Liberar envio
+                    </Button>
+                  </div>
+                ) : confirmandoNaoEnviar ? (
+                  <form
+                    className="nao-enviar__confirmar"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      marcarNaoEnviar(true);
+                    }}
+                  >
+                    <p className="nao-enviar__pergunta">
+                      O padrinho de <strong>{vendo.crianca_nome}</strong> não vai receber o
+                      convite do evento.
+                    </p>
+                    <input
+                      className="campo__controle"
+                      placeholder="Motivo (opcional)"
+                      aria-label="Motivo para não enviar (opcional)"
+                      maxLength={500}
+                      value={motivoNaoEnviar}
+                      onChange={(e) => definirMotivoNaoEnviar(e.target.value)}
+                    />
+                    <div className="nao-enviar__linha">
+                      <Button
+                        variant="ghost"
+                        onClick={() => {
+                          definirConfirmandoNaoEnviar(false);
+                          definirMotivoNaoEnviar("");
+                        }}
+                        disabled={sinalizando}
+                      >
+                        Cancelar
+                      </Button>
+                      <Button type="submit" variant="perigo" carregando={sinalizando}>
+                        Confirmar
+                      </Button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    {vendo.conferido_em && (
+                      <p className="nao-enviar__conferido">
+                        <Visto t={16} /> Conferido
+                        {vendo.conferido_por_nome && ` por ${vendo.conferido_por_nome}`} ·{" "}
+                        {formatarDataHora(vendo.conferido_em)}
+                      </p>
+                    )}
+                    <div className="nao-enviar__linha nao-enviar__linha--fim">
+                      <Button
+                        variant="alerta"
+                        iconLeft={<Xis t={16} />}
+                        onClick={() => definirConfirmandoNaoEnviar(true)}
+                      >
+                        Não enviar ao padrinho
+                      </Button>
+                      {!vendo.conferido_em && (
+                        <Button
+                          iconLeft={<Visto t={16} />}
+                          onClick={confirmarOk}
+                          carregando={sinalizando}
+                        >
+                          Cartão ok
+                        </Button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : undefined
+          }
         >
           {vendo.crianca_desistiu_em && (
             <p className="ficha__desistente">
@@ -907,6 +1097,7 @@ export default function Cartoes() {
               <dd>{formatarDataHora(vendo.criado_em)}</dd>
             </dl>
           )}
+
         </Modal>
       )}
     </div>

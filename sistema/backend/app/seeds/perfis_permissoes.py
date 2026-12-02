@@ -61,6 +61,10 @@ PERMISSOES: dict[str, str] = {
     "excluir_padrinhos": "Apagar padrinhos e desfazer apadrinhamentos ja pagos",
     "subir_cartoes": "Digitalizar e subir os cartoes das criancas",
     "enviar_cartoes": "Marcar cartoes como enviados aos padrinhos",
+    # Desde 02/12/2026: a coordenacao da monitoria confere os cartoes e
+    # sinaliza o que nao pode ir ao padrinho. O monitor nao tem: quem decide e
+    # quem coordena.
+    "conferir_cartoes": "Conferir os cartoes e sinalizar os que nao devem ir ao padrinho",
     "gerenciar_kits": "Montar e registrar a entrega dos kits",
     "gerenciar_compras": "Registrar as saidas (gastos) da edicao",
     "fazer_checkin": "Fazer o check-in das criancas no dia do evento",
@@ -88,9 +92,9 @@ COMISSARIADO = (
     "enviar_cartoes",
 )
 
-# As duas monitorias tem a MESMA lista de permissoes: o que as separa e o
-# alcance, nao o que cada uma faz. Escrita uma vez para que as duas nao possam
-# divergir numa linha solta.
+# As duas monitorias partem da MESMA lista: o que as separa e o alcance, e,
+# desde 02/12/2026, o conferir_cartoes, que so a coordenacao ganha. Escrita
+# uma vez para que as duas nao possam divergir numa linha solta.
 MONITORIA = (
     "ver_criancas",
     "subir_cartoes",
@@ -154,7 +158,7 @@ PERFIS: dict[str, tuple[str, tuple[str, ...]]] = {
     # routers/criancas.py.
     "Monitoria - coordenacao": (
         "Coordena a monitoria: todas as instituicoes da edicao",
-        MONITORIA,
+        (*MONITORIA, "conferir_cartoes"),
     ),
     "Monitoria - monitores": (
         "Recolhe e digitaliza os cartoes das instituicoes sob sua responsabilidade",

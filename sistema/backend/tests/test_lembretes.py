@@ -353,6 +353,57 @@ def main() -> None:
         verifica("a captacao nao ve a previa", cap.get(
             f"/lembretes/previa?edicao_id={edicao.id}&dia_id={sabado.id}&padrinho_id={dois_dias.id}"
         ).status_code == 403)
+
+        print("\nCartao sinalizado na conferencia: nao enviar")
+        cartao_a2 = db.scalar(select(Cartao).where(Cartao.crianca_id == a2.id))
+        mon_inst = usuario("MonInst", "Monitoria - monitores", [inst_a.id])
+        db.commit()
+        mi = TestClient(app); entrar(mi, mon_inst.email)
+        verifica("o monitor nao sinaliza: e da coordenacao da monitoria",
+                 mi.post(f"/cartoes/{cartao_a2.id}/nao-enviar", json={}).status_code == 403)
+        verifica("o comissario tambem nao",
+                 com.post(f"/cartoes/{cartao_a2.id}/nao-enviar", json={}).status_code == 403)
+        r = r_sinalizado = mon.post(f"/cartoes/{cartao_a2.id}/nao-enviar", json={"motivo": "  pediu um celular "})
+        verifica("a coordenacao da monitoria sinaliza",
+                 r.status_code == 200 and r.json()["nao_enviar_em"]
+                 and r.json()["nao_enviar_motivo"] == "pediu um celular", r.text[:200])
+        sab4 = {p["padrinho_id"]: p for p in cc.get(f"/lembretes?edicao_id={edicao.id}").json()[0]["padrinhos"]}
+        verifica("o padrinho do cartao sinalizado fica nao_enviar",
+                 sab4[dois_dias.id]["situacao"] == "nao_enviar", sab4[dois_dias.id]["situacao"])
+        verifica("e a lista diz qual cartao e o motivo",
+                 any(c["nao_enviar"] and c["nao_enviar_motivo"] == "pediu um celular"
+                     for c in sab4[dois_dias.id]["cartoes"]))
+        r = anonimo.get(f"/lembretes/convite/{nome}")
+        img = cv2.imdecode(np.frombuffer(r.content, np.uint8), cv2.IMREAD_COLOR) if r.status_code == 200 else None
+        verifica("a imagem do convite deixa o sinalizado de fora (um cartao so, em pe)",
+                 img is not None and img.shape[0] > img.shape[1])
+        botconversa.configurado = lambda: True
+        botconversa.enviar = lambda c: chamados.append(c) or "999"
+        config.ambiente = "producao"
+        try:
+            antes = len(chamados)
+            r = cc.post("/lembretes/enviar", json=corpo)
+            verifica("o envio em lote pula o padrinho sinalizado",
+                     r.json().get("pulados") and len(chamados) == antes, r.text[:200])
+        finally:
+            botconversa.enviar, botconversa.configurado = original_enviar, original_configurado
+            config.ambiente = ambiente_original
+        verifica("sinalizar tambem conta como conferido", r_sinalizado.json()["conferido_em"] is not None)
+        cartao_a1 = db.scalar(select(Cartao).where(Cartao.crianca_id == a1.id))
+        verifica("o monitor nao marca conferido",
+                 mi.post(f"/cartoes/{cartao_a1.id}/conferido").status_code == 403)
+        r = mon.post(f"/cartoes/{cartao_a1.id}/conferido")
+        verifica("a coordenacao da monitoria marca conferido, com o nome dela",
+                 r.status_code == 200 and r.json()["conferido_por_nome"] == f"{MARCA} Mon"
+                 and r.json()["nao_enviar_em"] is None, r.text[:200])
+        pastas = {p["instituicao_id"]: p for p in mon.get(f"/cartoes/pastas?edicao_id={edicao.id}").json()}
+        verifica("a pasta conta os conferidos", pastas[inst_a.id]["conferidos"] == 2,
+                 str(pastas.get(inst_a.id)))
+        r = mon.delete(f"/cartoes/{cartao_a2.id}/nao-enviar")
+        verifica("liberar desfaz", r.status_code == 200 and r.json()["nao_enviar_em"] is None)
+        sab5 = {p["padrinho_id"]: p for p in cc.get(f"/lembretes?edicao_id={edicao.id}").json()[0]["padrinhos"]}
+        verifica("e o padrinho volta a ficar pronto", sab5[dois_dias.id]["situacao"] == "pronto")
+
         for f in pasta.iterdir():
             f.unlink()
         pasta.rmdir()

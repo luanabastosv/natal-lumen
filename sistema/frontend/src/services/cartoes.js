@@ -62,6 +62,14 @@ export function subirLoteDeCartoes({ arquivos, tipo, edicaoId, instituicaoId }) 
 export const confirmarLote = (id, respostas) =>
   api.post(`/cartoes/lote/${id}/confirmar`, respostas ? { respostas } : undefined);
 
+/** "Nao enviar ao padrinho": a coordenacao da monitoria, na conferencia. O
+ *  padrinho de um cartao sinalizado sai do envio do convite do evento. */
+export const sinalizarNaoEnviar = (id, motivo) =>
+  api.post(`/cartoes/${id}/nao-enviar`, { motivo: motivo || null });
+/** "Cartao ok": a coordenacao da monitoria conferiu e ele pode ir. */
+export const marcarConferido = (id) => api.post(`/cartoes/${id}/conferido`);
+export const liberarEnvio = (id) => api.delete(`/cartoes/${id}/nao-enviar`);
+
 export const marcarEnviados = (cartoes) => api.post("/cartoes/enviados", { cartoes });
 
 /** A imagem só sai por rota autenticada — nunca é servida como arquivo estático. */

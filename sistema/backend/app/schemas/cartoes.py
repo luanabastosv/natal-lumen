@@ -68,6 +68,12 @@ class CartaoOut(BaseModel):
     padrinho_id: int | None
     padrinho_nome: str | None
     padrinho_whatsapp: str | None
+    # Conferido pela coordenacao da monitoria (ok ou "nao enviar").
+    conferido_em: datetime | None = None
+    conferido_por_nome: str | None = None
+    # Sinalizado na conferencia: o padrinho deste cartao nao recebe o convite.
+    nao_enviar_em: datetime | None = None
+    nao_enviar_motivo: str | None = None
 
 
 class PaginaCartoes(BaseModel):
@@ -98,10 +104,17 @@ class PastaInstituicao(BaseModel):
     # tipo: cada crianca escreve um cartao de cesta e um de festa, entao a
     # pergunta da pasta e "34 de 58", e nao "34".
     criancas: int
+    # Cartoes (cesta e festa) ja conferidos pela coordenacao da monitoria, do
+    # total subido (cesta + festa).
+    conferidos: int = 0
     cesta: int
     festa: int
     # A autorizacao do responsavel, tambem uma por crianca.
     autorizacoes: int = 0
+
+
+class NaoEnviar(BaseModel):
+    motivo: str | None = Field(default=None, max_length=500)
 
 
 class MarcarEnviados(BaseModel):

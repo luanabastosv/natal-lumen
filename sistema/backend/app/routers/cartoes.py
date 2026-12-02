@@ -53,6 +53,7 @@ from app.models import (
     Edicao,
     Instituicao,
     Padrinho,
+    Usuario,
 )
 from app.models.tipos import StatusCartao
 from app.schemas.cartoes import (
@@ -60,6 +61,7 @@ from app.schemas.cartoes import (
     CartaoOut,
     ConfirmarLote,
     MarcarEnviados,
+    NaoEnviar,
     PaginaCartoes,
     PastaInstituicao,
     PreviaLote,
@@ -78,6 +80,7 @@ BD = Annotated[Session, Depends(get_db)]
 Subir = Annotated[ContextoAcesso, Depends(exige_permissao("subir_cartoes"))]
 Enviar = Annotated[ContextoAcesso, Depends(exige_permissao("enviar_cartoes"))]
 Ver = Annotated[ContextoAcesso, Depends(exige_permissao("ver_criancas"))]
+Conferir = Annotated[ContextoAcesso, Depends(exige_permissao("conferir_cartoes"))]
 
 PASTA_TEMP = config.caminho_arquivos / "cartoes_temp"
 
@@ -156,6 +159,14 @@ def _saida(db: Session, cartao: Cartao) -> CartaoOut:
         padrinho_id=padrinho.id if padrinho else None,
         padrinho_nome=padrinho.nome if padrinho else None,
         padrinho_whatsapp=padrinho.whatsapp if padrinho else None,
+        conferido_em=cartao.conferido_em,
+        conferido_por_nome=(
+            db.scalar(select(Usuario.nome).where(Usuario.id == cartao.conferido_por))
+            if cartao.conferido_por
+            else None
+        ),
+        nao_enviar_em=cartao.nao_enviar_em,
+        nao_enviar_motivo=cartao.nao_enviar_motivo,
     )
 
 
@@ -275,6 +286,7 @@ def pastas(db: BD, ctx: Ver, edicao_id: int):
             func.count(func.distinct(Crianca.id)).label("criancas"),
             func.count(case((Cartao.tipo == "cesta", 1))).label("cesta"),
             func.count(case((Cartao.tipo == "festa", 1))).label("festa"),
+            func.count(Cartao.conferido_em).label("conferidos"),
             # Distinct pelo mesmo motivo: a autorizacao e uma por crianca, mas
             # a linha dela se repete a cada cartao da mesma crianca.
             func.count(func.distinct(Autorizacao.id)).label("autorizacoes"),
@@ -297,6 +309,7 @@ def pastas(db: BD, ctx: Ver, edicao_id: int):
             cesta=l.cesta,
             festa=l.festa,
             autorizacoes=l.autorizacoes,
+            conferidos=l.conferidos,
         )
         for l in linhas
     ]
@@ -733,3 +746,75 @@ def marcar_enviados(dados: MarcarEnviados, db: BD, ctx: Enviar):
     db.commit()
 
     return [_saida(db, c) for c in cartoes]
+
+
+def _cartao_para_conferir(db: Session, ctx: ContextoAcesso, cartao_id: int) -> Cartao:
+    cartao = db.scalar(
+        select(Cartao)
+        .where(Cartao.id == cartao_id, _filtro(ctx, "conferir_cartoes"))
+        .options(joinedload(Cartao.crianca).joinedload(Crianca.instituicao))
+    )
+    if cartao is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Cartao nao encontrado.")
+    return cartao
+
+
+def _marcar_conferido(cartao: Cartao, ctx: ContextoAcesso) -> None:
+    cartao.conferido_em = datetime.now(UTC)
+    cartao.conferido_por = ctx.usuario.id
+
+
+@router.post("/{cartao_id}/conferido", response_model=CartaoOut)
+def marcar_conferido(cartao_id: int, db: BD, ctx: Conferir):
+    """O cartao esta ok: a coordenacao da monitoria olhou e pode ir.
+
+    Marcar de novo so atualiza quem e quando. Nao mexe no "nao enviar": para
+    tirar um sinalizado, e o DELETE de /nao-enviar.
+    """
+    cartao = _cartao_para_conferir(db, ctx, cartao_id)
+    _marcar_conferido(cartao, ctx)
+    registrar(
+        db, "cartao_conferido", usuario_id=ctx.usuario.id, tabela="cartoes",
+        registro_id=cartao.id,
+    )
+    db.commit()
+    return _saida(db, cartao)
+
+
+@router.post("/{cartao_id}/nao-enviar", response_model=CartaoOut)
+def sinalizar_nao_enviar(cartao_id: int, dados: NaoEnviar, db: BD, ctx: Conferir):
+    """Sinaliza que este cartao nao deve ir ao padrinho.
+
+    Quem decide e a coordenacao da monitoria, na conferencia: a crianca pediu
+    alguma coisa, o desenho nao tem sentido... O padrinho dele sai do envio do
+    convite (routers/lembretes.py). Sinalizar de novo so troca o motivo.
+    """
+    cartao = _cartao_para_conferir(db, ctx, cartao_id)
+    motivo = (dados.motivo or "").strip() or None
+    _marcar_conferido(cartao, ctx)
+    if cartao.nao_enviar_em is None:
+        cartao.nao_enviar_em = datetime.now(UTC)
+    cartao.nao_enviar_por = ctx.usuario.id
+    cartao.nao_enviar_motivo = motivo
+    registrar(
+        db, "cartao_nao_enviar", usuario_id=ctx.usuario.id, tabela="cartoes",
+        registro_id=cartao.id, detalhes={"motivo": motivo},
+    )
+    db.commit()
+    return _saida(db, cartao)
+
+
+@router.delete("/{cartao_id}/nao-enviar", response_model=CartaoOut)
+def liberar_envio(cartao_id: int, db: BD, ctx: Conferir):
+    """Desfaz o "nao enviar": o cartao volta a poder ir ao padrinho."""
+    cartao = _cartao_para_conferir(db, ctx, cartao_id)
+    if cartao.nao_enviar_em is not None:
+        cartao.nao_enviar_em = None
+        cartao.nao_enviar_por = None
+        cartao.nao_enviar_motivo = None
+        registrar(
+            db, "cartao_envio_liberado", usuario_id=ctx.usuario.id, tabela="cartoes",
+            registro_id=cartao.id,
+        )
+        db.commit()
+    return _saida(db, cartao)
