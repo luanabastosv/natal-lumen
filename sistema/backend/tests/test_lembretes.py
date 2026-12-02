@@ -184,6 +184,14 @@ def main() -> None:
     # Cesta e Festa da mesma crianca: dois cartoes, so um subiu.
     apadrinhar(cesta_e_festa, a6, "cesta"); cartao(a6, "cesta")
     apadrinhar(cesta_e_festa, a6, "festa")
+    # Mesmo Numero 1 e 2: dois cadastros antigos no mesmo WhatsApp, cada um
+    # com o seu cartao pronto. Nenhum dos dois pode sair.
+    mesmo1 = padrinho("Mesmo Numero Um", "(85) 99999-0005")
+    mesmo2 = padrinho("Mesmo Numero Dois", "085 99999-0005")
+    a8 = crianca("A8", inst_a, sabado)
+    a9 = crianca("A9", inst_a, sabado)
+    apadrinhar(mesmo1, a8, "cesta"); cartao(a8, "cesta")
+    apadrinhar(mesmo2, a9, "cesta"); cartao(a9, "cesta")
     # A Conferir: o cartao subiu, mas a coordenacao da monitoria ainda nao viu.
     a_conferir = padrinho("A Conferir", "(85) 99999-0004")
     apadrinhar(a_conferir, a7, "cesta"); cartao(a7, "cesta", conferido=False)
@@ -204,7 +212,7 @@ def main() -> None:
     coord_captacao = usuario("CoordCap", "Comissarios - coordenacao")
     comissario = usuario("Com", "Comissarios - comissario", [inst_a.id, inst_b.id])
     monitor = usuario("Mon", "Monitoria - coordenacao")
-    for c in (a1, a2, a3, a4, a5, a6, a7, b1, sem_dia):
+    for c in (a1, a2, a3, a4, a5, a6, a7, a8, a9, b1, sem_dia):
         c.comissario_id = comissario.id
     db.commit()
 
@@ -239,6 +247,13 @@ def main() -> None:
                  sab["Sem Zap"]["situacao"] == "sem_whatsapp"
                  and sab["Sem Zap"]["whatsapp_valido"] is False)
 
+        verifica("dois padrinhos no mesmo numero ficam numero_repetido",
+                 sab["Mesmo Numero Um"]["situacao"] == "numero_repetido"
+                 and sab["Mesmo Numero Dois"]["situacao"] == "numero_repetido",
+                 sab["Mesmo Numero Um"]["situacao"])
+        verifica("e cada um diz com quem divide",
+                 sab["Mesmo Numero Um"]["mesmo_numero"] == [f"{MARCA} Mesmo Numero Dois"])
+        verifica("numero de um padrinho so nao e repetido", sab["Dois Dias"]["mesmo_numero"] == [])
         verifica("cartao ainda nao conferido fica a_conferir",
                  sab["A Conferir"]["situacao"] == "a_conferir", sab["A Conferir"]["situacao"])
 
@@ -284,13 +299,14 @@ def main() -> None:
             verifica("a lista diz que o disparo esta ligado", r.json()[0]["disparo_ligado"] is True)
 
             corpo = {"edicao_id": edicao.id, "dia_id": sabado.id,
-                     "padrinho_ids": [dois_dias.id, sem_zap.id, cesta_e_festa.id, a_conferir.id]}
+                     "padrinho_ids": [dois_dias.id, sem_zap.id, cesta_e_festa.id, a_conferir.id,
+                                      mesmo1.id]}
             r = cc.post("/lembretes/enviar", json=corpo)
             res = r.json()
             verifica("envia 200", r.status_code == 200, r.text[:200])
             verifica("so o pronto sai", res.get("enviados") == [dois_dias.id], str(res))
             verifica("sem WhatsApp, em progresso e a conferir sao pulados",
-                     sorted(res.get("pulados", [])) == sorted([sem_zap.id, cesta_e_festa.id, a_conferir.id]))
+                     sorted(res.get("pulados", [])) == sorted([sem_zap.id, cesta_e_festa.id, a_conferir.id, mesmo1.id]))
             c = chamados[0] if chamados else None
             verifica("vai para o numero do padrinho, com 55", c and c.telefone == "5585999990001")
             verifica("o dia vai por extenso", c and c.dia == "Sábado, 19 de dezembro", c and c.dia)
@@ -405,7 +421,7 @@ def main() -> None:
                  r.status_code == 200 and r.json()["conferido_por_nome"] == f"{MARCA} Mon"
                  and r.json()["nao_enviar_em"] is None, r.text[:200])
         pastas = {p["instituicao_id"]: p for p in mon.get(f"/cartoes/pastas?edicao_id={edicao.id}").json()}
-        verifica("a pasta conta os conferidos", pastas[inst_a.id]["conferidos"] == 5 and pastas[inst_a.id]["cesta"] == 5,
+        verifica("a pasta conta os conferidos", pastas[inst_a.id]["conferidos"] == 7 and pastas[inst_a.id]["cesta"] == 7,
                  str(pastas.get(inst_a.id)))
         r = mon.delete(f"/cartoes/{cartao_a2.id}/nao-enviar")
         verifica("liberar desfaz", r.status_code == 200 and r.json()["nao_enviar_em"] is None)

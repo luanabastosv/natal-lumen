@@ -86,6 +86,16 @@ def mesmo_nome(a: str | None, b: str | None) -> bool:
     return bool(ka) and ka == kb and _numeros(a) == _numeros(b)
 
 
+def primeiro_nome_igual(a: str | None, b: str | None) -> bool:
+    """O mesmo primeiro nome, escrito igual (sem acento e caixa), e os mesmos
+    numeros. Rigido de proposito: so vale junto com o mesmo contato, quando
+    ja e quase certo que e a mesma pessoa ("Herlon Mourao" e "Herlon Lopes
+    Mourao Filho"; "Camila" e "Camila Bristot"). "Km Solidarios 1" e "Km
+    Solidarios 2" continuam outros."""
+    ka, kb = _chave(a), _chave(b)
+    return bool(ka) and bool(kb) and ka[0] == kb[0] and _numeros(a) == _numeros(b)
+
+
 def _mesmo_primeiro_nome(a: str, b: str) -> bool:
     """O mesmo primeiro nome, aceitando o que o cadastro na pressa produz: a
     inicial ("J. Silva"), letras trocadas de lugar ("Jsoe") e uma letra a mais

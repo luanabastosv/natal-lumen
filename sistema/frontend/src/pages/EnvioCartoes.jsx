@@ -77,13 +77,17 @@ function telefoneGuardado() {
 const SITUACOES = {
   pronto: { rotulo: "Pronto", plural: "prontos", classe: "etiqueta--ok", ordem: 0 },
   sem_whatsapp: { rotulo: "Sem WhatsApp", plural: "sem WhatsApp", classe: "etiqueta--parado", ordem: 1 },
+  // Outro padrinho tem o mesmo WhatsApp: os dois seriam o MESMO contato no
+  // BotConversa, e o segundo convite trocaria o cartao do primeiro. Nao sai
+  // ate sobrar um cadastro so no numero.
+  numero_repetido: { rotulo: "Número repetido", plural: "com número repetido", classe: "etiqueta--parado", ordem: 4 },
   // Os cartoes subiram, mas a coordenacao da monitoria ainda nao conferiu
   // todos: so sai o que ja foi conferido.
   a_conferir: { rotulo: "A conferir", plural: "a conferir", classe: "etiqueta--espera", ordem: 2 },
   em_progresso: { rotulo: "Em progresso", plural: "em progresso", classe: "etiqueta--espera", ordem: 3 },
   // A coordenacao da monitoria sinalizou um cartao deste padrinho na
   // conferencia (tela de cartoes). Nao sai pelo envio.
-  nao_enviar: { rotulo: "Não enviar", plural: "não enviar", classe: "etiqueta--parado", ordem: 4 },
+  nao_enviar: { rotulo: "Não enviar", plural: "não enviar", classe: "etiqueta--parado", ordem: 5 },
 };
 
 /** Os cartoes sinalizados, para o titulo da etiqueta: "EE10 cesta (pediu um celular)". */
@@ -446,6 +450,13 @@ export default function EnvioCartoes() {
                                   title={`Cartão sinalizado na conferência: ${sinalizados(p)}`}
                                 >
                                   Não enviar
+                                </span>
+                              ) : p.situacao === "numero_repetido" ? (
+                                <span
+                                  className="etiqueta etiqueta--parado"
+                                  title={`Mesmo WhatsApp de: ${p.mesmo_numero.join(", ")}. Deixe um cadastro só neste número.`}
+                                >
+                                  Número repetido
                                 </span>
                               ) : p.situacao === "a_conferir" ? (
                                 <span

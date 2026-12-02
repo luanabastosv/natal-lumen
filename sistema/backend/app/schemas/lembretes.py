@@ -42,12 +42,16 @@ class LembretePadrinho(BaseModel):
     # pronto        todos os cartoes subiram e ha WhatsApp: pode sair
     # sem_whatsapp  os cartoes estao todos aqui, falta o numero
     # em_progresso  ainda falta cartao subir
+    # numero_repetido  outro padrinho da edicao tem o mesmo WhatsApp: nao sai
+    #               ate sobrar um cadastro so no numero (ver mesmo_numero)
     # a_conferir    os cartoes subiram, mas algum ainda nao foi conferido
     # nao_enviar    algum cartao foi sinalizado na conferencia: nao sai
     situacao: str
     # Em quantos OUTROS dias este padrinho tambem tem lembrete. E o que a tela
     # usa para avisar que ele vai receber mais de uma mensagem.
     outros_dias: int = 0
+    # Os OUTROS padrinhos da edicao com o mesmo WhatsApp.
+    mesmo_numero: list[str] = []
     # Quando o convite deste dia saiu para o padrinho (o teste nao conta).
     # Preenchido = nao sai de novo pelo envio em lote.
     enviado_em: datetime | None = None

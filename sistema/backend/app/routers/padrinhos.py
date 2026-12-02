@@ -62,7 +62,7 @@ from app.seguranca.dependencias import exige_permissao
 from app.servicos import agradecimento, cobrancas, comprovantes, exclusao, whatsapp
 from app.servicos.arquivos import limpar_texto
 from app.servicos.log import registrar, valores
-from app.servicos.nomes import mesmo_nome, nome_proprio, parecenca
+from app.servicos.nomes import mesmo_nome, nome_proprio, parecenca, primeiro_nome_igual
 
 router = APIRouter(tags=["padrinhos"])
 
@@ -399,6 +399,16 @@ def _so_digitos(telefone: str | None) -> str:
     return d
 
 
+def _chave_telefone(telefone: str | None) -> str:
+    """O numero para comparar dois cadastros. Pela mesma regra do envio
+    (whatsapp.telefone_e164): "085 99215400" e "(85) 99215-400" sao o mesmo,
+    e de "8599.../8598..." vale o primeiro. Sem o 55, como `_so_digitos`."""
+    e164 = whatsapp.telefone_e164(telefone)
+    if e164 and e164.startswith("55"):
+        return e164[2:]
+    return e164 or _so_digitos(telefone)
+
+
 ROTULO_DO_CAMPO = {"nome": "este nome", "whatsapp": "este WhatsApp", "email": "este email"}
 
 
@@ -414,9 +424,12 @@ def _repetido(
     acento, caixa e "da/de/dos"; nome so parecido continua sendo so aviso,
     porque homonimo existe.
 
-    Contato igual so recusa quando o nome tambem bate: familia divide o
-    WhatsApp e o email, e a filha que apadrinha com o telefone da mae e outro
-    padrinho. Com nome diferente, a tela so avisa de quem e o contato.
+    WhatsApp igual recusa SEMPRE, desde 02/12/2026, com qualquer nome. Antes
+    a familia que divide o telefone passava (a filha que apadrinha com o
+    numero da mae), mas o convite do evento sai pelo WhatsApp: dois padrinhos
+    no mesmo numero viravam duas mensagens no mesmo contato do BotConversa, e
+    a segunda trocava o cartao da primeira. Familia agora apadrinha numa ficha
+    so. O email igual continua so recusando quando o nome tambem bate.
 
     `nome` vazio (a edicao que nao muda o nome) compara o contato com o nome
     que ja esta gravado, `nome_atual`.
@@ -424,16 +437,16 @@ def _repetido(
     candidatos = db.scalars(
         select(Padrinho).where(Padrinho.edicao_id == edicao_id, Padrinho.id != (ignorar_id or 0))
     ).all()
-    telefone = _so_digitos(whatsapp)
+    telefone = _chave_telefone(whatsapp)
     correio = (email or "").strip().lower()
     quem = nome or nome_atual
     for p in candidatos:
         if nome and mesmo_nome(nome, p.nome):
             return p, "nome"
+        if len(telefone) >= 10 and _chave_telefone(p.whatsapp) == telefone:
+            return p, "whatsapp"
         if not _mesma_pessoa(quem, p.nome):
             continue
-        if len(telefone) >= 10 and _so_digitos(p.whatsapp) == telefone:
-            return p, "whatsapp"
         if correio and (p.email or "").strip().lower() == correio:
             return p, "email"
     return None
@@ -441,8 +454,13 @@ def _repetido(
 
 def _mesma_pessoa(nome: str | None, outro: str) -> bool:
     """Com o mesmo contato, o nome que ainda faz dos dois a mesma pessoa.
-    Sem nome para comparar, vale o contato: e o lado seguro."""
-    return not nome or parecenca(nome, outro) >= PARECIDO
+    Sem nome para comparar, vale o contato: e o lado seguro.
+
+    O mesmo primeiro nome tambem basta: com o contato igual, "Herlon Mourao"
+    e "Herlon Lopes Mourao Filho" sao a mesma pessoa, embora a parecenca do
+    nome inteiro de so 0,68. A familia que divide o contato segue passando,
+    porque mae e filha nao tem o mesmo primeiro nome."""
+    return not nome or parecenca(nome, outro) >= PARECIDO or primeiro_nome_igual(nome, outro)
 
 
 def _recusar_repetido(achado: tuple[Padrinho, str] | None) -> None:
@@ -495,13 +513,19 @@ def padrinhos_parecidos(
             id=p.id, nome=p.nome, whatsapp=p.whatsapp,
             criancas=len({a.crianca_id for a in p.apadrinhamentos}), motivo=motivo,
             # Igual de verdade: o cadastro vai ser recusado (ver _repetido).
-            igual=mesmo_nome(nome, p.nome) if motivo == "nome" else _mesma_pessoa(nome, p.nome),
+            # O WhatsApp igual trava sempre, desde 02/12/2026: um numero, um
+            # padrinho (ver _repetido).
+            igual=(
+                mesmo_nome(nome, p.nome) if motivo == "nome"
+                else True if motivo == "whatsapp"
+                else _mesma_pessoa(nome, p.nome)
+            ),
         )
 
     # Contato igual e prova mais forte que nome parecido: vem primeiro.
-    telefone = _so_digitos(whatsapp)
+    telefone = _chave_telefone(whatsapp)
     if len(telefone) >= 10:
-        iguais = [p for p in candidatos if _so_digitos(p.whatsapp) == telefone]
+        iguais = [p for p in candidatos if _chave_telefone(p.whatsapp) == telefone]
         if iguais:
             return [saida(p, "whatsapp") for p in iguais[:3]]
 

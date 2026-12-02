@@ -63,12 +63,18 @@ BD = Annotated[Session, Depends(get_db)]
 Enviar = Annotated[ContextoAcesso, Depends(exige_permissao("enviar_cartoes"))]
 
 def _situacao(
-    faltam: int, whatsapp_valido: bool, sinalizado: bool = False, a_conferir: int = 0
+    faltam: int, whatsapp_valido: bool, sinalizado: bool = False, a_conferir: int = 0,
+    numero_repetido: bool = False,
 ) -> str:
     # Sinalizado vence tudo: mesmo com os outros cartoes prontos, este padrinho
     # nao recebe o convite (pedido da Luana em 02/12/2026).
     if sinalizado:
         return "nao_enviar"
+    # Dois padrinhos no mesmo numero sao UM contato no BotConversa: o segundo
+    # convite trocava o cartao do primeiro (02/12/2026, Grupo Ignis e Ejc Pio
+    # X). Nao sai nenhum dos dois ate sobrar um cadastro so no numero.
+    if numero_repetido:
+        return "numero_repetido"
     if faltam:
         return "em_progresso"
     # So sai o que a coordenacao da monitoria ja conferiu (02/12/2026).
@@ -158,6 +164,14 @@ def _montar(db: Session, edicao_id: int, padrinho_id: int | None = None) -> list
         select(DiaEvento).where(DiaEvento.edicao_id == edicao_id).order_by(DiaEvento.data)
     ).all()
 
+    # Numero -> padrinhos da edicao INTEIRA com ele (nao so os que tem
+    # convite): o cadastro so prometido tambem divide o contato.
+    por_numero: dict[str, list[Padrinho]] = defaultdict(list)
+    for p in db.scalars(select(Padrinho).where(Padrinho.edicao_id == edicao_id)).all():
+        numero = whatsapp.telefone_e164(p.whatsapp)
+        if numero:
+            por_numero[numero].append(p)
+
     def lembretes(dia_id, por_padrinho: dict[int, list[Apadrinhamento]]) -> list[LembretePadrinho]:
         saida = []
         for pid, lista in por_padrinho.items():
@@ -181,7 +195,11 @@ def _montar(db: Session, edicao_id: int, padrinho_id: int | None = None) -> list
                     )
                 )
             faltam = sum(1 for c in itens if c.cartao_id is None)
-            valido = whatsapp.telefone_e164(padrinho.whatsapp) is not None
+            numero = whatsapp.telefone_e164(padrinho.whatsapp)
+            valido = numero is not None
+            mesmo_numero = sorted(
+                o.nome for o in por_numero.get(numero, []) if o.id != pid
+            ) if numero else []
             enviado_em = enviados.get((pid, dia_id))
             saida.append(
                 LembretePadrinho(
@@ -196,7 +214,9 @@ def _montar(db: Session, edicao_id: int, padrinho_id: int | None = None) -> list
                         valido,
                         any(c.nao_enviar for c in itens),
                         sum(1 for c in itens if c.cartao_id and not c.conferido),
+                        bool(mesmo_numero),
                     ),
+                    mesmo_numero=mesmo_numero,
                     outros_dias=dias_do_padrinho[pid] - 1,
                     enviado_em=enviado_em,
                     erro_envio=None if enviado_em else erros.get((pid, dia_id)),
