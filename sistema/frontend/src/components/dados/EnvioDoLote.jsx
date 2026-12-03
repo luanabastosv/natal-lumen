@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Button from "../core/Button.jsx";
 import { Baixar, Conversa, Visto } from "../core/icones.jsx";
 import Mensagem from "../feedback/Mensagem.jsx";
 import useTelaEstreita from "../../hooks/useTelaEstreita.js";
 import { baixarAgradecimento, obterAgradecimento } from "../../services/padrinhos.js";
-import { marcarEnviados } from "../../services/lotes.js";
+import { instituicoesComVagas, marcarEnviados } from "../../services/lotes.js";
+import { useSessao } from "../../contexts/useSessao.js";
 import { formatarDataHora } from "../../utils/dinheiro.js";
 import { primeiroNome } from "../../utils/nomes.js";
 import { linkWhatsapp, numeroLimpo, podeCompartilharArquivo } from "../../utils/whatsapp.js";
@@ -57,13 +58,22 @@ function agrupar(linhas) {
   });
 }
 
-function mensagem(grupo) {
+/** O texto que vai junto com o agradecimento. `semPadrinho`: quantas
+ *  criancas da edicao ainda nao tem padrinho de cesta, para o convite a
+ *  apadrinhar mais (pedido da Luana em 03/12/2026). Sem o numero, a ultima
+ *  frase sai sem ele. */
+function mensagem(grupo, semPadrinho) {
   const nomes = grupo.aMandar.map((i) => primeiroNome(i.crianca));
   const criancas =
     nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : nomes[0];
+  const ainda =
+    semPadrinho > 0
+      ? `Ainda temos ${semPadrinho} ${semPadrinho === 1 ? "criança esperando" : "crianças esperando"} um padrinho este ano. Se tiver interesse em contribuir mais ou apadrinhar outra criança, é só responder aqui 😊`
+      : "Ainda temos crianças esperando um padrinho este ano. Se tiver interesse em contribuir mais ou apadrinhar outra criança, é só responder aqui 😊";
   return (
-    `Oi, ${primeiroNome(grupo.padrinho)}! Obrigado por apadrinhar ${criancas} no Natal Lumen. ` +
-    "Segue o nosso agradecimento."
+    `Oi, ${primeiroNome(grupo.padrinho)}! Muito obrigado por apadrinhar ${criancas} ` +
+    "no Natal Lumen 2026 💙 Segue o nosso agradecimento.\n\n" +
+    ainda
   );
 }
 
@@ -81,6 +91,25 @@ export default function EnvioDoLote({ lote, aoAtualizar }) {
   const [erro, definirErro] = useState("");
   const [enviando, definirEnviando] = useState(null);
   const [soFaltam, definirSoFaltam] = useState(false);
+  const { edicaoAtiva } = useSessao();
+  // Quantas criancas ainda estao sem padrinho de cesta, contado ao abrir a
+  // tela, pela mesma conta das "cestas livres" do lote.
+  const [semPadrinho, definirSemPadrinho] = useState(0);
+
+  useEffect(() => {
+    if (!edicaoAtiva) return undefined;
+    let valido = true;
+    instituicoesComVagas(edicaoAtiva)
+      .then((r) => {
+        if (!valido) return;
+        definirSemPadrinho(r.instituicoes.reduce((s, i) => s + (i.cesta_livres ?? 0), 0));
+      })
+      // Sem o numero a mensagem sai sem ele: nao e motivo para travar o envio.
+      .catch(() => {});
+    return () => {
+      valido = false;
+    };
+  }, [edicaoAtiva]);
 
   const grupos = agrupar(lote.linhas);
   const comAgradecimento = grupos.filter((g) => g.aMandar.length > 0);
@@ -98,7 +127,7 @@ export default function EnvioDoLote({ lote, aoAtualizar }) {
   async function enviar(grupo) {
     definirErro("");
     definirEnviando(grupo.padrinho_id);
-    const texto = mensagem(grupo);
+    const texto = mensagem(grupo, semPadrinho);
     try {
       if (estreita) {
         const arquivos = [];
