@@ -791,11 +791,13 @@ export default function Cartoes() {
                 <span className="mural__codigo">{c.crianca_codigo}</span>
                 <span className="mural__nome">{c.crianca_nome}</span>
                 {c.crianca_desistiu_em && <EtiquetaDesistente />}
-                {c.nao_enviar_em ? (
-                  <span className="etiqueta etiqueta--parado">Não enviar</span>
-                ) : (
-                  c.conferido_em && <span className="etiqueta etiqueta--ok">Conferido</span>
-                )}
+                {/* So para quem confere (coordenacao da monitoria): o monitor nao ve. */}
+                {pode("conferir_cartoes") &&
+                  (c.nao_enviar_em ? (
+                    <span className="etiqueta etiqueta--parado">Não enviar</span>
+                  ) : (
+                    c.conferido_em && <span className="etiqueta etiqueta--ok">Conferido</span>
+                  ))}
                 </button>
               </div>
             ))}
@@ -826,11 +828,13 @@ export default function Cartoes() {
                   <span className="cartoes-lista__nome">{c.crianca_nome}</span>
                 </span>
                 {c.crianca_desistiu_em && <EtiquetaDesistente />}
-                {c.nao_enviar_em ? (
-                  <span className="etiqueta etiqueta--parado">Não enviar</span>
-                ) : (
-                  c.conferido_em && <span className="etiqueta etiqueta--ok">Conferido</span>
-                )}
+                {/* So para quem confere (coordenacao da monitoria): o monitor nao ve. */}
+                {pode("conferir_cartoes") &&
+                  (c.nao_enviar_em ? (
+                    <span className="etiqueta etiqueta--parado">Não enviar</span>
+                  ) : (
+                    c.conferido_em && <span className="etiqueta etiqueta--ok">Conferido</span>
+                  ))}
                 <span className={`etiqueta etiqueta--${c.tipo}`}>{NOME_DO_TIPO[c.tipo]}</span>
               </button>
 

@@ -397,6 +397,17 @@ def main() -> None:
         verifica("e a lista diz qual cartao e o motivo",
                  any(c["nao_enviar"] and c["nao_enviar_motivo"] == "pediu um celular"
                      for c in sab4[dois_dias.id]["cartoes"]))
+        # A marca e so da coordenacao da monitoria: o monitor da instituicao
+        # ve o cartao, mas sem "nao enviar" nem "conferido" (03/12/2026).
+        r = mi.get(f"/cartoes?crianca_id={a2.id}")
+        visto = r.json()["itens"][0] if r.status_code == 200 and r.json()["itens"] else {}
+        verifica("o monitor ve o cartao sem a marca de nao enviar",
+                 visto.get("id") == cartao_a2.id and visto.get("nao_enviar_em") is None
+                 and visto.get("nao_enviar_motivo") is None and visto.get("conferido_em") is None,
+                 r.text[:200])
+        r = mon.get(f"/cartoes?crianca_id={a2.id}")
+        verifica("a coordenacao da monitoria ve a marca",
+                 r.status_code == 200 and r.json()["itens"][0]["nao_enviar_em"], r.text[:200])
         r = anonimo.get(f"/lembretes/convite/{nome}")
         img = cv2.imdecode(np.frombuffer(r.content, np.uint8), cv2.IMREAD_COLOR) if r.status_code == 200 else None
         verifica("a imagem do convite deixa o sinalizado de fora (um cartao so, em pe)",

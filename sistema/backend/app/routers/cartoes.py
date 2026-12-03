@@ -141,8 +141,11 @@ def _padrinho_do_cartao(db: Session, cartao: Cartao) -> Padrinho | None:
     )
 
 
-def _saida(db: Session, cartao: Cartao) -> CartaoOut:
+def _saida(db: Session, cartao: Cartao, ctx: ContextoAcesso) -> CartaoOut:
     padrinho = _padrinho_do_cartao(db, cartao)
+    # A conferencia (ok / "nao enviar ao padrinho") e assunto da coordenacao
+    # da monitoria: o monitor nao ve nenhuma das duas marcas, nem pela API.
+    confere = ctx.pode("conferir_cartoes")
     return CartaoOut(
         id=cartao.id,
         crianca_id=cartao.crianca_id,
@@ -159,14 +162,14 @@ def _saida(db: Session, cartao: Cartao) -> CartaoOut:
         padrinho_id=padrinho.id if padrinho else None,
         padrinho_nome=padrinho.nome if padrinho else None,
         padrinho_whatsapp=padrinho.whatsapp if padrinho else None,
-        conferido_em=cartao.conferido_em,
+        conferido_em=cartao.conferido_em if confere else None,
         conferido_por_nome=(
             db.scalar(select(Usuario.nome).where(Usuario.id == cartao.conferido_por))
-            if cartao.conferido_por
+            if confere and cartao.conferido_por
             else None
         ),
-        nao_enviar_em=cartao.nao_enviar_em,
-        nao_enviar_motivo=cartao.nao_enviar_motivo,
+        nao_enviar_em=cartao.nao_enviar_em if confere else None,
+        nao_enviar_motivo=cartao.nao_enviar_motivo if confere else None,
     )
 
 
@@ -246,7 +249,7 @@ def listar(
 
     return PaginaCartoes(
         total=total, pagina=pagina, por_pagina=por_pagina,
-        itens=[_saida(db, c) for c in itens],
+        itens=[_saida(db, c, ctx) for c in itens],
     )
 
 
@@ -708,7 +711,7 @@ def trocar_imagem(
     )
     db.commit()
     db.refresh(cartao)
-    return _saida(db, cartao)
+    return _saida(db, cartao, ctx)
 
 
 @router.post("/enviados", response_model=list[CartaoOut])
@@ -745,7 +748,7 @@ def marcar_enviados(dados: MarcarEnviados, db: BD, ctx: Enviar):
     )
     db.commit()
 
-    return [_saida(db, c) for c in cartoes]
+    return [_saida(db, c, ctx) for c in cartoes]
 
 
 def _cartao_para_conferir(db: Session, ctx: ContextoAcesso, cartao_id: int) -> Cartao:
@@ -778,7 +781,7 @@ def marcar_conferido(cartao_id: int, db: BD, ctx: Conferir):
         registro_id=cartao.id,
     )
     db.commit()
-    return _saida(db, cartao)
+    return _saida(db, cartao, ctx)
 
 
 @router.post("/{cartao_id}/nao-enviar", response_model=CartaoOut)
@@ -801,7 +804,7 @@ def sinalizar_nao_enviar(cartao_id: int, dados: NaoEnviar, db: BD, ctx: Conferir
         registro_id=cartao.id, detalhes={"motivo": motivo},
     )
     db.commit()
-    return _saida(db, cartao)
+    return _saida(db, cartao, ctx)
 
 
 @router.delete("/{cartao_id}/nao-enviar", response_model=CartaoOut)
@@ -817,4 +820,4 @@ def liberar_envio(cartao_id: int, db: BD, ctx: Conferir):
             registro_id=cartao.id,
         )
         db.commit()
-    return _saida(db, cartao)
+    return _saida(db, cartao, ctx)
