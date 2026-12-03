@@ -59,10 +59,22 @@ function textoDoLembrete(nome, data) {
 // seis chamadas ao BotConversa, e assim a tela mostra o andamento e nenhum
 // pedido estoura o tempo limite.
 const POR_PEDIDO = 5;
-// Quantos convites sai por vez no botao principal. Em levas, para o
-// atendimento do BotConversa nao receber todas as respostas ao mesmo tempo.
-const LEVA = 40;
+// Quantos convites saem por vez no botao principal. Em levas, para o
+// atendimento do BotConversa nao receber todas as respostas ao mesmo tempo, e
+// pequenas quando o numero esta sob limite da Meta (o 131048 de 02/12/2026).
+// A escolha fica guardada no navegador.
+const LEVAS = [10, 20, 40];
+const CHAVE_LEVA = "nl_envio_leva";
 const CHAVE_TELEFONE = "nl_telefone_teste";
+
+function levaGuardada() {
+  try {
+    const n = Number(localStorage.getItem(CHAVE_LEVA));
+    return LEVAS.includes(n) ? n : 10;
+  } catch {
+    return 10;
+  }
+}
 
 function telefoneGuardado() {
   try {
@@ -131,6 +143,16 @@ export default function EnvioCartoes() {
   const [previaDe, definirPreviaDe] = useState(null);
   const [testeDe, definirTesteDe] = useState(null);
   const [telefoneTeste, definirTelefoneTeste] = useState(telefoneGuardado);
+  const [leva, definirLeva] = useState(levaGuardada);
+
+  function escolherLeva(n) {
+    definirLeva(n);
+    try {
+      localStorage.setItem(CHAVE_LEVA, String(n));
+    } catch {
+      // Sem guardar, vale so para esta visita.
+    }
+  }
   const [testando, definirTestando] = useState(false);
   const [erroTeste, definirErroTeste] = useState("");
   const [testeOk, definirTesteOk] = useState(false);
@@ -181,7 +203,7 @@ export default function EnvioCartoes() {
   const aEnviar = daInstituicao
     .filter((p) => p.situacao === "pronto" && !p.enviado_em)
     .sort((a, b) => Number(Boolean(a.erro_envio)) - Number(Boolean(b.erro_envio)));
-  const proximaLeva = Math.min(LEVA, aEnviar.length);
+  const proximaLeva = Math.min(leva, aEnviar.length);
   const jaEnviados = daInstituicao.filter((p) => p.enviado_em).length;
   const disparoLigado = Boolean(dia?.disparo_ligado);
   // O lote so vale na producao; aqui no computador de testes, so o teste.
@@ -331,7 +353,7 @@ export default function EnvioCartoes() {
 
               {!semDia && (
                 <div className="barra-acoes__ponta barra-acoes__ponta--cheia-no-celular">
-                  {!andamento && aEnviar.length > LEVA && (
+                  {!andamento && aEnviar.length > leva && (
                     <Button
                       size="sm"
                       variant="ghost"
@@ -341,6 +363,18 @@ export default function EnvioCartoes() {
                       Enviar todos ({aEnviar.length})
                     </Button>
                   )}
+                  <Selecao
+                    aria-label="Quantos por vez"
+                    value={leva}
+                    disabled={Boolean(andamento)}
+                    onChange={(e) => escolherLeva(Number(e.target.value))}
+                  >
+                    {LEVAS.map((n) => (
+                      <option key={n} value={n}>
+                        {n} por vez
+                      </option>
+                    ))}
+                  </Selecao>
                   <Button
                     size="sm"
                     disabled={!emLote || aEnviar.length === 0 || Boolean(andamento)}
@@ -355,8 +389,8 @@ export default function EnvioCartoes() {
                   >
                     {andamento
                       ? `Enviando ${andamento.feitos} de ${andamento.total}...`
-                      : aEnviar.length > LEVA
-                        ? `Enviar os próximos ${LEVA}`
+                      : aEnviar.length > leva
+                        ? `Enviar os próximos ${leva}`
                         : `Enviar aos ${aEnviar.length} prontos`}
                   </Button>
                 </div>
