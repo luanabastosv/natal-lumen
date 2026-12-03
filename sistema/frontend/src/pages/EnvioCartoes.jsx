@@ -96,11 +96,55 @@ const SITUACOES = {
   // Os cartoes subiram, mas a coordenacao da monitoria ainda nao conferiu
   // todos: so sai o que ja foi conferido.
   a_conferir: { rotulo: "A conferir", plural: "a conferir", classe: "etiqueta--espera", ordem: 2 },
-  em_progresso: { rotulo: "Em progresso", plural: "em progresso", classe: "etiqueta--espera", ordem: 3 },
+  em_progresso: { rotulo: "Faltam cartões", plural: "faltam cartões", classe: "etiqueta--espera", ordem: 3 },
   // A coordenacao da monitoria sinalizou um cartao deste padrinho na
   // conferencia (tela de cartoes). Nao sai pelo envio.
   nao_enviar: { rotulo: "Não enviar", plural: "não enviar", classe: "etiqueta--parado", ordem: 5 },
 };
+
+/* Os filtros do topo, um botao por estado. Cada padrinho cai em UM so, por
+   isso os numeros somam o total do dia: quem ja recebeu conta so como "ja
+   receberam", mesmo que a situacao dele hoje seja outra. Antes eram etiquetas
+   soltas que se sobrepunham ("275 prontos" e "0 prontos" para enviar ao mesmo
+   tempo), mais um seletor de situacao que dizia a mesma coisa. */
+const ESTADOS = [
+  ["pronto", "Prontos para enviar"],
+  // Pronto, mas a ultima tentativa falhou. Continua indo no envio (no fim da
+  // fila), mas fica a vista: o padrinho que deu erro precisa de alguem.
+  ["falhou", "Deu erro"],
+  ["em_progresso", "Faltam cartões"],
+  ["a_conferir", "A conferir"],
+  ["sem_whatsapp", "Sem WhatsApp"],
+  ["numero_repetido", "Número repetido"],
+  ["nao_enviar", "Não enviar"],
+  ["enviado", "Já receberam"],
+];
+
+const estadoDe = (p) =>
+  p.enviado_em ? "enviado" : p.situacao === "pronto" && p.erro_envio ? "falhou" : p.situacao;
+
+/** A ultima coluna diz, em uma linha, o que falta para o convite sair: a
+ *  mesma informacao que antes so aparecia passando o mouse na etiqueta. */
+function pendencia(p) {
+  if (p.enviado_em) return "";
+  switch (p.situacao) {
+    case "em_progresso":
+      return `Falta subir: ${oQueFalta(p)}`;
+    case "a_conferir":
+      return `Falta conferir: ${p.cartoes
+        .filter((c) => c.cartao_id && !c.conferido)
+        .map((c) => `${c.crianca_codigo} ${c.tipo}`)
+        .join(", ")}`;
+    case "sem_whatsapp":
+      return "Cadastrar o WhatsApp do padrinho";
+    case "numero_repetido":
+      return `Mesmo número de ${p.mesmo_numero.join(", ")}: deixar um cadastro só`;
+    case "nao_enviar":
+      return `Sinalizado na conferência: ${sinalizados(p)}`;
+    default:
+      return p.erro_envio ? `Erro: ${p.erro_envio}` : "";
+  }
+}
 
 /** Os cartoes sinalizados, para o titulo da etiqueta: "EE10 cesta (pediu um celular)". */
 function sinalizados(p) {
@@ -197,14 +241,13 @@ export default function EnvioCartoes() {
   const daInstituicao = (dia?.padrinhos ?? []).filter(
     (p) => !instituicao || p.cartoes.some((c) => String(c.instituicao_id) === instituicao),
   );
-  const contagem = (s) => daInstituicao.filter((p) => p.situacao === s).length;
+  const contagem = (s) => daInstituicao.filter((p) => estadoDe(p) === s).length;
   // Quem falhou vai para o fim da fila: assim uma leva nao fica tentando os
   // mesmos numeros com problema e travando quem ainda nem foi tentado.
   const aEnviar = daInstituicao
     .filter((p) => p.situacao === "pronto" && !p.enviado_em)
     .sort((a, b) => Number(Boolean(a.erro_envio)) - Number(Boolean(b.erro_envio)));
   const proximaLeva = Math.min(leva, aEnviar.length);
-  const jaEnviados = daInstituicao.filter((p) => p.enviado_em).length;
   const disparoLigado = Boolean(dia?.disparo_ligado);
   // O lote so vale na producao; aqui no computador de testes, so o teste.
   const emLote = Boolean(dia?.envio_em_lote);
@@ -250,8 +293,12 @@ export default function EnvioCartoes() {
     }
   }
   const linhas = daInstituicao
-    .filter((p) => !situacao || p.situacao === situacao)
-    .sort((a, b) => SITUACOES[a.situacao].ordem - SITUACOES[b.situacao].ordem);
+    .filter((p) => !situacao || estadoDe(p) === situacao)
+    .sort(
+      (a, b) =>
+        Number(Boolean(a.enviado_em)) - Number(Boolean(b.enviado_em)) ||
+        SITUACOES[a.situacao].ordem - SITUACOES[b.situacao].ordem,
+    );
 
   return (
     <div>
@@ -306,7 +353,7 @@ export default function EnvioCartoes() {
                   </span>
                   <span className="aba__contagem">
                     {d.dia_id
-                      ? `${d.padrinhos.filter((p) => p.situacao === "pronto").length} de ${d.padrinhos.length} prontos`
+                      ? `${d.padrinhos.filter((p) => p.enviado_em).length} de ${d.padrinhos.length} já receberam`
                       : `${d.padrinhos.length} padrinho(s)`}
                   </span>
                 </button>
@@ -333,23 +380,6 @@ export default function EnvioCartoes() {
                   <option key={id} value={id}>{nome}</option>
                 ))}
               </Selecao>
-              {!semDia && (
-                <Selecao value={situacao} onChange={(e) => definirSituacao(e.target.value)}>
-                  <option value="">Todas as situações</option>
-                  {Object.entries(SITUACOES).map(([id, s]) => (
-                    <option key={id} value={id}>{s.rotulo}</option>
-                  ))}
-                </Selecao>
-              )}
-              {!semDia &&
-                Object.entries(SITUACOES).map(([id, s]) => (
-                  <span key={id} className={`etiqueta ${s.classe}`}>
-                    {contagem(id)} {s.plural}
-                  </span>
-                ))}
-              {!semDia && jaEnviados > 0 && (
-                <span className="etiqueta etiqueta--neutra">{jaEnviados} já receberam</span>
-              )}
 
               {!semDia && (
                 <div className="barra-acoes__ponta barra-acoes__ponta--cheia-no-celular">
@@ -391,10 +421,34 @@ export default function EnvioCartoes() {
                       ? `Enviando ${andamento.feitos} de ${andamento.total}...`
                       : aEnviar.length > leva
                         ? `Enviar os próximos ${leva}`
-                        : `Enviar aos ${aEnviar.length} prontos`}
+                        : `Enviar a ${aEnviar.length} padrinho${aEnviar.length === 1 ? "" : "s"}`}
                   </Button>
                 </div>
               )}
+            </div>
+          )}
+
+          {dia && !semDia && (
+            <div className="filtro-estados" role="group" aria-label="Filtrar por situação">
+              <button
+                type="button"
+                className={`filtro-estados__item ${!situacao ? "filtro-estados__item--ativo" : ""}`}
+                aria-pressed={!situacao}
+                onClick={() => definirSituacao("")}
+              >
+                <strong>{daInstituicao.length}</strong> todos
+              </button>
+              {ESTADOS.filter(([id]) => id === situacao || contagem(id) > 0).map(([id, rotulo]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`filtro-estados__item ${situacao === id ? "filtro-estados__item--ativo" : ""}`}
+                  aria-pressed={situacao === id}
+                  onClick={() => definirSituacao(situacao === id ? "" : id)}
+                >
+                  <strong>{contagem(id)}</strong> {rotulo.toLowerCase()}
+                </button>
+              ))}
             </div>
           )}
 
@@ -435,14 +489,14 @@ export default function EnvioCartoes() {
                       <th>Padrinho</th>
                       {!estreita && <th>WhatsApp</th>}
                       <th title="Cartões já subidos, do total deste dia">Cartões</th>
-                      {!estreita && <th>Falta</th>}
+                      {!estreita && <th>O que falta</th>}
                       {!semDia && <th>Situação</th>}
                       {!semDia && <th aria-label="Ações" />}
                     </tr>
                   </thead>
                   <tbody>
                     {linhas.map((p) => {
-                      const falta = oQueFalta(p);
+                      const falta = pendencia(p);
                       return (
                         <tr key={p.padrinho_id}>
                           <td>
@@ -460,7 +514,7 @@ export default function EnvioCartoes() {
                             {estreita && falta && (
                               <>
                                 <br />
-                                <span className="campo__dica">Falta: {falta}</span>
+                                <span className="campo__dica lembrete__falta--celular">{falta}</span>
                               </>
                             )}
                           </td>
@@ -468,7 +522,11 @@ export default function EnvioCartoes() {
                           <td>
                             {p.cartoes.length - p.faltam}/{p.cartoes.length}
                           </td>
-                          {!estreita && <td className="lembrete__falta">{falta || "—"}</td>}
+                          {!estreita && (
+                            <td className="lembrete__falta" title={falta || undefined}>
+                              {falta || "—"}
+                            </td>
+                          )}
                           {!semDia && (
                             <td>
                               {p.enviado_em ? (
@@ -504,7 +562,7 @@ export default function EnvioCartoes() {
                                 </span>
                               ) : p.erro_envio ? (
                                 <span className="etiqueta etiqueta--parado" title={p.erro_envio}>
-                                  Falhou
+                                  Deu erro
                                 </span>
                               ) : (
                                 <span className={`etiqueta ${SITUACOES[p.situacao].classe}`}>

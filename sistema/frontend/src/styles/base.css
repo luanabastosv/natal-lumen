@@ -5549,6 +5549,12 @@ button.checkin-lista__botao:not(:disabled):active {
   font-size: var(--size-caption);
   font-weight: 700;
   color: var(--text-on-light-muted);
+  /* Uma linha so: o texto inteiro fica no title. Erro do BotConversa pode ser
+     longo e nao pode empurrar a tabela. */
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A janela de estatisticas dos kits: o resumo de meninas e meninos em cima,
@@ -9115,4 +9121,46 @@ button.checkin-lista__botao:not(:disabled):active {
   .nao-enviar__confirmar .nao-enviar__linha > .botao {
     flex: 1;
   }
+}
+
+/* ---------- Filtros de situacao do envio de cartoes ----------
+   Um botao por estado, cada padrinho em um so: os numeros somam o total.
+   Todos iguais e discretos; so o filtro escolhido ganha o azul (um destaque
+   por vez). Quebram linha no celular em vez de rolar de lado. */
+.filtro-estados {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 var(--space-4);
+}
+
+.filtro-estados__item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px var(--space-4);
+  font: inherit;
+  font-size: 14px;
+  color: var(--text-on-light-secondary);
+  background: transparent;
+  border: var(--stroke-hairline) solid var(--border-default);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.filtro-estados__item strong {
+  font-weight: 800;
+  color: var(--color-primary);
+}
+
+.filtro-estados__item:hover {
+  border-color: var(--color-primary);
+}
+
+.filtro-estados__item--ativo {
+  color: var(--color-primary);
+  background: var(--navy-100);
+  border-color: var(--navy-100);
+  font-weight: 700;
 }
