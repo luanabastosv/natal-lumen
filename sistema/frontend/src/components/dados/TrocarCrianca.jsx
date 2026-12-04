@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Button from "../core/Button.jsx";
 import { Entrada } from "../core/Campo.jsx";
 import Mensagem from "../feedback/Mensagem.jsx";
 import Modal from "../feedback/Modal.jsx";
 import { listarCriancas } from "../../services/criancas.js";
 import { trocarCrianca } from "../../services/padrinhos.js";
+import { useSessao } from "../../contexts/useSessao.js";
 
 const TIPOS = { cesta: "cesta", festa: "festa" };
 
@@ -18,6 +19,10 @@ const TIPOS = { cesta: "cesta", festa: "festa" };
  * coordena. Quem nao pode receber (ja tem padrinho daquele tipo, desistiu,
  * esta reservada por um link) aparece na lista apagada, com o motivo: some-la
  * deixaria a pessoa achando que a busca falhou.
+ *
+ * Antes de qualquer busca aparecem as criancas atribuidas a quem esta usando
+ * (cesta ou festa) que podem receber: e de la que quem coordena costuma tirar
+ * a substituta, sem precisar saber o codigo.
  */
 export default function TrocarCrianca({ apadrinhamento, padrinho, aoTrocar, aoFechar }) {
   const tipo = apadrinhamento.tipo;
@@ -27,6 +32,36 @@ export default function TrocarCrianca({ apadrinhamento, padrinho, aoTrocar, aoFe
   const [escolhida, definirEscolhida] = useState(null);
   const [salvando, definirSalvando] = useState(false);
   const [erro, definirErro] = useState("");
+  const { usuario } = useSessao();
+  const [minhas, definirMinhas] = useState(null);
+
+  useEffect(() => {
+    let valido = true;
+    (async () => {
+      try {
+        const todas = [];
+        for (let pagina = 1; ; pagina += 1) {
+          const r = await listarCriancas({
+            edicao_id: padrinho.edicao_id,
+            comissario_id: usuario.id,
+            pagina,
+            por_pagina: 200,
+          });
+          todas.push(...r.itens);
+          if (todas.length >= r.total || r.itens.length === 0) break;
+        }
+        if (!valido) return;
+        todas.sort((a, b) => a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true }));
+        definirMinhas(todas);
+      } catch {
+        // A lista e uma ajuda: sem ela, fica a busca.
+        if (valido) definirMinhas([]);
+      }
+    })();
+    return () => {
+      valido = false;
+    };
+  }, [padrinho.edicao_id, usuario.id]);
 
   async function procurar(evento) {
     evento.preventDefault();
@@ -55,6 +90,35 @@ export default function TrocarCrianca({ apadrinhamento, padrinho, aoTrocar, aoFe
     if (c[`promessa_${tipo}`]) return "reservada, a pagar";
     if (tipo === "festa" && c.festa_liberada === false) return "festa ainda não liberada";
     return "";
+  }
+
+
+  function listaDeCriancas(criancas) {
+    return (
+        <ul className="troca__lista">
+          {criancas.map((c) => {
+            const barrada = motivo(c);
+            const marcada = escolhida?.id === c.id;
+            return (
+              <li key={c.id}>
+                <button
+                  type="button"
+                  className={`troca__item ${marcada ? "troca__item--marcada" : ""}`}
+                  onClick={() => definirEscolhida(c)}
+                  disabled={Boolean(barrada)}
+                  aria-pressed={marcada}
+                >
+                  <span className="troca__nome">
+                    <span className="ficha__linha-codigo">{c.codigo}</span>
+                    {c.nome}, {c.idade}
+                  </span>
+                  <span className="troca__detalhe">{barrada || c.instituicao}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+    );
   }
 
   async function confirmar() {
@@ -101,7 +165,10 @@ export default function TrocarCrianca({ apadrinhamento, padrinho, aoTrocar, aoFe
           tipo="search"
           enterKeyHint="search"
           value={busca}
-          onChange={(e) => definirBusca(e.target.value)}
+          onChange={(e) => {
+            definirBusca(e.target.value);
+            if (!e.target.value.trim()) definirResultados(null);
+          }}
           placeholder="Nome ou código da criança"
           autoFocus
         />
@@ -110,34 +177,25 @@ export default function TrocarCrianca({ apadrinhamento, padrinho, aoTrocar, aoFe
         </Button>
       </form>
 
+      {!resultados && minhas === null && <p className="campo__dica">Carregando as suas crianças…</p>}
+      {!resultados && minhas?.length > 0 && (() => {
+        const livres = minhas.filter((c) => !motivo(c));
+        return livres.length === 0 ? (
+          <p className="campo__dica">
+            Nenhuma das suas crianças está livre para {TIPOS[tipo]}. Busque por nome ou código.
+          </p>
+        ) : (
+          <>
+            <p className="campo__dica">Suas crianças livres para {TIPOS[tipo]} ({livres.length}):</p>
+            {listaDeCriancas(livres)}
+          </>
+        );
+      })()}
+
       {resultados && resultados.length === 0 && (
         <p className="campo__dica">Nenhuma criança com esta busca.</p>
       )}
-      {resultados && resultados.length > 0 && (
-        <ul className="troca__lista">
-          {resultados.map((c) => {
-            const barrada = motivo(c);
-            const marcada = escolhida?.id === c.id;
-            return (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  className={`troca__item ${marcada ? "troca__item--marcada" : ""}`}
-                  onClick={() => definirEscolhida(c)}
-                  disabled={Boolean(barrada)}
-                  aria-pressed={marcada}
-                >
-                  <span className="troca__nome">
-                    <span className="ficha__linha-codigo">{c.codigo}</span>
-                    {c.nome}, {c.idade}
-                  </span>
-                  <span className="troca__detalhe">{barrada || c.instituicao}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      {resultados && resultados.length > 0 && listaDeCriancas(resultados)}
     </Modal>
   );
 }
