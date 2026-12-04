@@ -42,6 +42,7 @@ COR_TEXTO = {"azul": (255, 255, 255), "amarelo": (40, 40, 172)}
 
 # Coordenadas da arte original do Canva (4563 x 6454) usadas como referência.
 NUM_ALTURA = 171
+TAG_CESTA = (2527, 1408)   # canto da tag "1500! alcancamos..." (tag_cesta.png), sobre a borda da barra
 MEIO_X = 2292          # linha do meio do termômetro
 G_X0, G_Y0, G_X1, G_Y1 = 0, 1650, 4563, 6400   # área do grupo "barra + marcadores"
 
@@ -129,7 +130,8 @@ def preencher_listras(rgb, m, y_top, S):
 
 # ---------- grupo: barra + marcadores + números (espaço S) ----------
 
-def grupo(cesta, festa, total, cor_txt, limite_ref, limite_cesta_ref, meta, tz=1.0, tzn=1.0):
+def grupo(cesta, festa, total, cor_txt, limite_ref, limite_cesta_ref, meta, tz=1.0, tzn=1.0,
+          cesta_completa=False):
     S = meta["S"]
     sx = lambda v: (v - G_X0) * S
     sy = lambda v: (v - G_Y0) * S
@@ -208,7 +210,10 @@ def grupo(cesta, festa, total, cor_txt, limite_ref, limite_cesta_ref, meta, tz=1
     numero(fmt(festa), yn, 1630, "dir")
     rotulo("festa", 0, yr, dir_=1680)
 
-    # CESTA (direita)
+    # CESTA (direita). Completa, o numero e o rotulo dao lugar a tag, que
+    # desenhar() cola por cima.
+    if cesta_completa:
+        return G
     linha(MEIO_X, 2815, y_cesta)
     yn = y_cesta
     yr = yn + NH / 2 + 45 * tz
@@ -248,8 +253,15 @@ FORMATOS = tuple(LAYOUTS)
 FUNDOS = ("azul", "amarelo")
 
 
-def desenhar(cesta: int, festa: int, total: int, formato: str, fundo: str, escala: int = 1) -> Image.Image:
-    """A arte pronta. escala=1 sai em 1080 de largura; escala=2, em 2160 (alta)."""
+def desenhar(cesta: int, festa: int, total: int, formato: str, fundo: str, escala: int = 1,
+             cesta_completa: bool = False) -> Image.Image:
+    """A arte pronta. escala=1 sai em 1080 de largura; escala=2, em 2160 (alta).
+
+    cesta_completa: toda crianca da edicao ja tem padrinho de cesta. A faixa da
+    cesta enche ate o topo (como se fossem `total`, mesmo que haja menos
+    criancas) e, no lugar do numero, entra a tag "1500! alcancamos todos os
+    apadrinhamentos de cesta", recortada da arte do design.
+    """
     if formato not in LAYOUTS or fundo not in FUNDOS:
         raise ValueError(f"Formato ({', '.join(FORMATOS)}) ou fundo ({', '.join(FUNDOS)}) invalido.")
     if total <= 0:
@@ -277,9 +289,15 @@ def desenhar(cesta: int, festa: int, total: int, formato: str, fundo: str, escal
     limite_ref = (L["limite"] - oy) / k
     e = L["estrela"]
     topo_estrela_ref = (e["y"] - oy) / k
+    if cesta_completa:
+        cesta = total
     G = grupo(cesta, festa, total, COR_TEXTO[fundo], limite_ref,
-              min(limite_ref, topo_estrela_ref - 60), meta, L.get("texto", 1.0), L.get("numero", 1.0))
+              min(limite_ref, topo_estrela_ref - 60), meta, L.get("texto", 1.0), L.get("numero", 1.0),
+              cesta_completa)
     colar(G, k, ox + G_X0 * k, oy + G_Y0 * k)
+    if cesta_completa:
+        colar(Image.open(f"{ASSETS}/tag_cesta.png").convert("RGBA"), k,
+              ox + TAG_CESTA[0] * k, oy + TAG_CESTA[1] * k)
 
     # A Estrela fica a mesma distancia da borda direita que o texto da festa
     # fica da esquerda, para a arte nao pender para um lado. A margem sai do

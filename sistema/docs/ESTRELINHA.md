@@ -192,9 +192,16 @@ sorrisômetro".
 - **Ferramenta:** `gerar_sorrisometro`. Ela conta, ao vivo, as crianças ativas
   (sem desistentes) com apadrinhamento de **cesta** e de **festa** e desenha a
   arte sobre o total do topo, **1500** (dá para pedir outro).
+- **Cesta completa:** quando toda criança ativa da edição tem padrinho de
+  cesta pago (a mesma conta do banner "100% da cesta" do painel), a faixa da
+  cesta enche até o topo, como se fossem 1500, mesmo que a edição tenha menos
+  crianças. No lugar do número entra a tag amarela "1500! alcançamos todos os
+  apadrinhamentos de cesta". A resposta traz `cesta_completa` e o número real.
 - **Formatos:** feed (1080×1350) e stories (1080×1920), cada um em fundo
   **azul** e **amarelo**. Sem pedido específico, saem as quatro.
-- **Edição:** sem `edicao_id`, a de Fortaleza do ano corrente.
+- **Edição:** cada edição tem o seu sorrisômetro. Sem `edicao_id`, a principal
+  de Fortaleza do ano corrente (em 2026, "Fortaleza 2026"); a de adolescentes
+  só quando pedirem por ela.
 - **Entrega:** os links dos PNGs, mais uma prévia na conversa. Os links abrem
   **sem token**, em `/acesso/api/estrelinha/sorrisometro/<nome>.png`, para ir
   direto ao Instagram ou ao Metricool. Isso é seguro porque a arte só tem duas

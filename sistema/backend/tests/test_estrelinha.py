@@ -157,6 +157,7 @@ def main() -> None:
         confere("conta como o painel: 2 de cesta e 1 de festa",
                 not res["isError"] and (dados["cesta"], dados["festa"]) == (2, 1),
                 str(dados))
+        confere("cesta prometida de C1 ainda falta: sem a tag", dados["cesta_completa"] is False)
         confere("uma arte e uma previa", len(dados["artes"]) == 1 and len(res["content"]) == 2
                 and res["content"][1]["type"] == "image")
         prev = Image.open(BytesIO(base64.b64decode(res["content"][1]["data"])))
@@ -183,6 +184,15 @@ def main() -> None:
         for nome in ("..%2F..%2F.env", "x.png", "2026-11-23-feed-azul-AAAAAAAAAAAAAAAA.png"):
             confere(f"rota publica nao serve {nome}",
                     cliente.get(f"/estrelinha/sorrisometro/{nome}").status_code == 404)
+
+        # paga a cesta de C1: toda crianca ativa tem cesta (C2 desistiu e nao conta)
+        for a in db.scalars(select(Apadrinhamento).where(Apadrinhamento.crianca_id == criancas[1].id,
+                                                         Apadrinhamento.tipo == "cesta")):
+            a.pagamento_id = pag.id
+        db.commit()
+        erro, dados = ferramenta(cliente, "gerar_sorrisometro", {"edicao_id": ed, "formato": "feed", "fundo": "azul"})
+        confere("todas com cesta: arte com a tag, numero real mantido",
+                not erro and dados["cesta_completa"] is True and dados["cesta"] == 3, str(dados))
 
         print("Ataques")
         for d, sql in [

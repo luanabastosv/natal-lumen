@@ -92,6 +92,10 @@ SORRISOMETRO (arte de progresso para o Instagram):
   os links, um por linha, dizendo formato e fundo de cada um. O link e o PNG em
   alta resolucao (2160 px, sem perda), o melhor para postar; e publico e vale
   60 dias.
+- Se vier cesta_completa = true, toda crianca ja tem padrinho de cesta: a arte
+  enche a faixa da cesta ate o topo e mostra a tag "1500! alcancamos todos os
+  apadrinhamentos de cesta", mesmo que o numero real seja menor. Comemore e
+  diga tambem o numero real de cestas.
 - So mude o total se a pessoa pedir outro numero.
 """
 
@@ -151,7 +155,7 @@ FERRAMENTA_SORRISOMETRO = {
         "festa) com os numeros ao vivo. Pergunte antes a pessoa o formato (feed, "
         "stories ou os dois = todos) e o fundo (azul, amarelo ou os dois = todos). "
         "Devolve as contagens, cada arte como imagem e o link do PNG em alta "
-        "resolucao. Sem edicao_id, usa a edicao de Fortaleza do ano corrente."
+        "resolucao. Sem edicao_id, usa a edicao principal de Fortaleza do ano corrente (nao a de adolescentes)."
     ),
     "inputSchema": {
         "type": "object",
@@ -240,15 +244,22 @@ def _consultar(sql: str) -> list[dict[str, Any]]:
 # Mesma regra do painel (routers/painel.py), para o sorrisometro bater com o
 # que a coordenacao ve no sistema: apadrinhamentos PAGOS (com pagamento_id) das
 # criancas da edicao, inclusive das que desistiram depois de ter padrinho.
+# Cada edicao tem o seu sorrisometro. Sem edicao_id, vale a edicao principal
+# do ano (em 2026, "Fortaleza 2026"), e nao a "Fortaleza 2026 - Adolescentes":
+# esta so quando pedirem por ela.
 CONTAGEM_SORRISOMETRO = """
 with ed as (
   select e.id, e.nome, e.ano from edicoes e
   where {filtro}
-  order by (e.nome ilike '%fortaleza%') desc, e.ativa desc, e.id desc
+  order by (e.nome ilike '%fortaleza%') desc, e.ativa desc,
+    (e.nome ilike '%adolescente%') asc, e.id asc
   limit 1
 )
 select ed.id as edicao_id, ed.nome as edicao,
   (select count(*) from criancas c where c.edicao_id = ed.id and c.desistiu_em is null) as criancas,
+  (select count(*) from criancas c where c.edicao_id = ed.id and c.desistiu_em is null
+    and not exists (select 1 from apadrinhamentos a where a.crianca_id = c.id
+      and a.tipo = 'cesta' and a.pagamento_id is not null)) as sem_cesta,
   (select count(*) from apadrinhamentos a join criancas c on c.id = a.crianca_id
     where c.edicao_id = ed.id and a.tipo = 'cesta' and a.pagamento_id is not null) as cesta,
   (select count(*) from apadrinhamentos a join criancas c on c.id = a.crianca_id
@@ -292,11 +303,17 @@ def _gerar_sorrisometro(argumentos: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("Nao achei a edicao. Passe edicao_id (veja a view edicoes).")
     n = linhas[0]
 
+    # Toda crianca ativa com padrinho de cesta (mesma conta do /painel/marcos):
+    # a arte mostra a faixa cheia e a tag "1500! alcancamos...", mesmo que a
+    # edicao tenha menos de 1500 criancas.
+    cesta_completa = int(n["criancas"]) > 0 and int(n["sem_cesta"]) == 0
+
     sorrisometro.limpar_antigos()
     artes, previas = [], []
     for f in formatos:
         for b in fundos:
-            alta = sorrisometro.desenhar(int(n["cesta"]), int(n["festa"]), total, f, b, escala=2)
+            alta = sorrisometro.desenhar(int(n["cesta"]), int(n["festa"]), total, f, b, escala=2,
+                                         cesta_completa=cesta_completa)
             nome = sorrisometro.salvar(alta, f, b)
             img = alta.resize((alta.width // 2, alta.height // 2), Image.LANCZOS)
             artes.append({"formato": f, "fundo": b, "link": _url_publica(nome)})
@@ -309,6 +326,7 @@ def _gerar_sorrisometro(argumentos: dict[str, Any]) -> dict[str, Any]:
     dados = {
         "edicao": n["edicao"], "edicao_id": n["edicao_id"], "total_da_arte": total,
         "cesta": n["cesta"], "festa": n["festa"], "criancas_ativas": n["criancas"],
+        "cesta_completa": cesta_completa,
         "artes": artes,
     }
     corpo = json.dumps(dados, ensure_ascii=False, default=str)

@@ -12,6 +12,9 @@ com o PNG do Canva salvo como `ref.png` e com `scipy` instalado:
    grava tudo em `assets2/`, na resolução cheia.
 3. `apertar_rotulos.py`: aproxima as letras dos rótulos, para o texto caber
    maior ao lado do termômetro.
+4. `recortar_tag.py arte.png saida/`: recorta a tag "1500! alcançamos todos
+   os apadrinhamentos de cesta" da arte do design que tem a tag, e imprime a
+   posição dela para `TAG_CESTA` em `app/servicos/sorrisometro.py`.
 
 Depois, copie o conteúdo de `assets2/` para `app/recursos/sorrisometro/` e
 rode `python -m tests.test_estrelinha`.
