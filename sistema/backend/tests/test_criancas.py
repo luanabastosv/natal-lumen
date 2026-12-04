@@ -828,6 +828,21 @@ def main() -> None:
             verifica("mostra o tipo e se esta pago",
                      p0["tipo"] == "cesta" and p0["pago"] is False)
 
+        # Trocar o responsavel devolve a linha COM o padrinho: a tela troca a
+        # linha pela resposta, e sem isso a crianca parecia sem padrinho ate o
+        # reload (achado pela Luana em 04/12/2026).
+        r = cc.patch(f"/criancas/{ana['id']}", json={"comissario_id": None})
+        r = cc.patch(f"/criancas/{ana['id']}", json={"comissario_id": comissario.id})
+        resposta = r.json() if r.status_code == 200 else {}
+        da_lista = next((i for i in cc.get("/criancas", params={"edicao_id": edicao.id}).json()["itens"]
+                         if i["id"] == ana["id"]), {})
+        verifica("trocar o responsavel mantem o padrinho na resposta",
+                 resposta.get("promessa_cesta") is True
+                 and all(resposta.get(k) == da_lista.get(k)
+                         for k in ("tem_padrinho_cesta", "promessa_cesta", "cartoes",
+                                   "autorizacao", "kit_status")),
+                 str({k: resposta.get(k) for k in ("tem_padrinho_cesta", "promessa_cesta")}))
+
         # O monitor tem ver_criancas mas NAO ver_padrinhos nem gerenciar_kits.
         monitor = Usuario(nome=f"{MARCA} Monitor", email=f"{MARCA.lower()}.mon@exemplo.org",
                           senha_hash=gerar_hash(SENHA))

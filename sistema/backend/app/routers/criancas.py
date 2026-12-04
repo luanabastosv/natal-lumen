@@ -1010,7 +1010,13 @@ def editar(crianca_id: int, dados: CriancaEditar, db: BD, ctx: EditarOuAtribuir)
         },
     )
     db.commit()
-    return _saida(_buscar_para_editar(db, ctx, crianca_id, set(mudancas)), ctx)
+    # Com o panorama: sem ele a resposta sai com padrinho, cartoes, autorizacao
+    # e kit zerados, e a tela troca a linha por essa. Trocar o responsavel
+    # fazia a crianca apadrinhada voltar a parecer sem padrinho ate o reload.
+    return _saida(
+        _buscar_para_editar(db, ctx, crianca_id, set(mudancas)), ctx,
+        _panorama(db, [crianca_id]).get(crianca_id),
+    )
 
 
 @router.patch("/{crianca_id}/observacao-comissario", response_model=CriancaOut)
