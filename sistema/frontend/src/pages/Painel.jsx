@@ -21,6 +21,7 @@ import PainelIntercessao from "../components/dados/PainelIntercessao.jsx";
 import { buscarRelatorio } from "../services/painel.js";
 import { listarCuidados } from "../services/cuidados.js";
 import { buscarPainelMonitoria } from "../services/monitoria.js";
+import { buscarProgramacao } from "../services/programacao.js";
 import NucleosDoEvento from "../components/dados/NucleosDoEvento.jsx";
 import { eCoordenacaoGeral } from "../components/layout/menu.js";
 import { rotuloDia } from "../utils/dinheiro.js";
@@ -156,6 +157,23 @@ export default function Painel() {
       vivo = false;
     };
   }, [veCuidados, edicaoAtiva]);
+
+  // Programacao liberada: a coordenacao geral marcou como concluida. Vale
+  // para todo perfil da edicao, e o painel e o primeiro lugar que todos
+  // abrem: por isso o aviso fica aqui, no lugar da frase de abertura. Antes
+  // de liberar, so a coordenacao recebe a programacao (rascunho, sem
+  // `concluida_em`), e para ela o aviso tambem nao aparece.
+  const [programacaoLiberada, definirProgramacaoLiberada] = useState(false);
+  useEffect(() => {
+    if (!edicaoAtiva) return undefined;
+    let vivo = true;
+    buscarProgramacao(edicaoAtiva)
+      .then((r) => vivo && definirProgramacaoLiberada(Boolean(r.existe && r.concluida_em)))
+      .catch(() => vivo && definirProgramacaoLiberada(false));
+    return () => {
+      vivo = false;
+    };
+  }, [edicaoAtiva]);
 
   // A divisao em nucleos que a coordenacao da monitoria fez: a coordenacao
   // geral acompanha daqui, so leitura. Falha aqui nao derruba o painel.
@@ -381,19 +399,36 @@ export default function Painel() {
               </h1>
               <Rabisco tamanho={40} className="abertura__onda" />
             </div>
-            <p className="abertura__lede">
-              {soMinhas && r
-                ? ledeDoComissario(r, festaFechada)
-                : soLogistica
-                  ? "Quantas crianças vêm em cada dia, de cada instituição e de cada idade."
-                  : coordMonitoria
-                    ? "Os cartões e as autorizações de cada instituição, os cuidados especiais e os núcleos de cada dia."
-                    : monitor
-                      ? "Os cartões e as autorizações das suas crianças, e quem precisa de cuidado especial."
-                      : intercessao
-                        ? "Cada vivência oferecida por uma criança conta aqui. Marque as suas na lista geral."
-                        : "Acompanhe o panorama da edição e siga para o que precisa da sua mão."}
-            </p>
+            {programacaoLiberada ? (
+              // Frase + botao, no mesmo jeito do "Realizar apadrinhamento":
+              // tudo numa tag so quebrava em duas linhas no celular e nao
+              // parecia clicavel.
+              <>
+                <p className="abertura__lede">A programação oficial foi liberada!</p>
+                <div className="abertura__cta">
+                  <Button
+                    larguraTotal={estreita}
+                    onClick={() => navegar("/programacao")}
+                  >
+                    Acessar a programação
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <p className="abertura__lede">
+                {soMinhas && r
+                  ? ledeDoComissario(r, festaFechada)
+                  : soLogistica
+                    ? "Quantas crianças vêm em cada dia, de cada instituição e de cada idade."
+                    : coordMonitoria
+                      ? "Os cartões e as autorizações de cada instituição, os cuidados especiais e os núcleos de cada dia."
+                      : monitor
+                        ? "Os cartões e as autorizações das suas crianças, e quem precisa de cuidado especial."
+                        : intercessao
+                          ? "Cada vivência oferecida por uma criança conta aqui. Marque as suas na lista geral."
+                          : "Acompanhe o panorama da edição e siga para o que precisa da sua mão."}
+              </p>
+            )}
             {captacao && !estreita && (
               <div className="abertura__cta">
                 <Button onClick={() => navegar("/padrinhos?novo=1")}>Realizar apadrinhamento</Button>

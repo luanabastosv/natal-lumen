@@ -6123,15 +6123,12 @@ button.checkin-lista__botao:not(:disabled):active {
   margin-top: var(--space-4);
 }
 
-/* No celular a barra de cima ja diz a edicao e o perfil. Sem a contagem de
-   dias, o bloco fica vazio — e sai inteiro, para nao deixar o vao dele entre
-   a saudacao e o botao. */
+/* No celular a barra de cima ja diz a edicao e o perfil, e a contagem de dias
+   para a festa tambem sai (03/12/2026, pedido da Luana: o banner fica so com
+   a saudacao e o que fazer). Sem nada dentro, o bloco sai inteiro, para nao
+   deixar o vao dele entre a saudacao e o botao. */
 @media (max-width: 960px) {
-  .abertura__chip-contexto {
-    display: none;
-  }
-
-  .abertura__contexto:not(:has(.chip--contagem)) {
+  .abertura__contexto {
     display: none;
   }
 }
