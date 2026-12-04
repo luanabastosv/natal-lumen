@@ -239,6 +239,15 @@ def main() -> None:
         resumo = rel.get("resumo", {})
 
         verifica("conta as 5 criancas", resumo.get("criancas") == 5, str(resumo.get("criancas")))
+
+        print("\nMarcos da edicao (o banner de todo perfil)")
+        r = cc.get(f"/painel/{edicao.id}/marcos")
+        m = r.json() if r.status_code == 200 else {}
+        verifica("os marcos respondem", r.status_code == 200, r.text[:140])
+        verifica("a festa ainda nao esta completa", m.get("festa_completa") is False, str(m))
+        verifica("e trazem o total de criancas", m.get("criancas") == resumo.get("criancas"), str(m))
+        r = cc.get("/painel/999999/marcos")
+        verifica("edicao de fora nao responde", r.status_code in (403, 404), str(r.status_code))
         verifica("conta as 2 instituicoes", resumo.get("instituicoes") == 2, str(resumo.get("instituicoes")))
         verifica("conta 3 cestas apadrinhadas",
                  resumo.get("cesta_feitos") == 3, str(resumo.get("cesta_feitos")))

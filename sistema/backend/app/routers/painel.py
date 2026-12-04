@@ -50,7 +50,7 @@ from app.seeds.perfis_permissoes import PERFIL_COMISSARIO
 from app.seguranca.contexto import ContextoAcesso
 from app.servicos import atividade
 from app.servicos.apadrinhamento import CONFIRMADO, PROMETIDO
-from app.seguranca.dependencias import exige_qualquer
+from app.seguranca.dependencias import Contexto, exige_qualquer
 
 router = APIRouter(prefix="/painel", tags=["painel"])
 
@@ -669,3 +669,40 @@ def atividade_da_pessoa(
         ],
         mais=mais,
     )
+
+
+@router.get("/{edicao_id}/marcos")
+def marcos(edicao_id: int, db: BD, ctx: Contexto):
+    """As metas da edicao que ja foram batidas, para o banner de TODO perfil.
+
+    O relatorio e so de quem ve numeros, e o do comissario vem recortado: o
+    banner que comemora "100% da festa" precisa da conta da edicao inteira e
+    precisa aparecer para a monitoria e a intercessao tambem. Por isso so sai
+    daqui o sim/nao e o total de criancas, o mesmo numero que o sorrisometro
+    ja mostra em publico. A festa so conta depois que a campanha dela abriu.
+    """
+    if not (ctx.admin_geral or edicao_id in ctx.edicoes):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Edicao fora do seu acesso.")
+    edicao = db.get(Edicao, edicao_id)
+    if edicao is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Edicao nao encontrada.")
+
+    vivas = select(Crianca.id).where(
+        Crianca.edicao_id == edicao_id, Crianca.desistiu_em.is_(None)
+    )
+    total = db.scalar(select(func.count()).select_from(vivas.subquery())) or 0
+
+    def feitos(tipo: str) -> int:
+        return db.scalar(
+            select(func.count(func.distinct(Apadrinhamento.crianca_id))).where(
+                Apadrinhamento.crianca_id.in_(vivas), Apadrinhamento.tipo == tipo, CONFIRMADO
+            )
+        ) or 0
+
+    cesta = feitos(CESTA)
+    festa = feitos(FESTA) if edicao.festa_liberada_em is not None else 0
+    return {
+        "criancas": total,
+        "cesta_completa": total > 0 and cesta >= total,
+        "festa_completa": total > 0 and edicao.festa_liberada_em is not None and festa >= total,
+    }

@@ -9161,3 +9161,228 @@ button.checkin-lista__botao:not(:disabled):active {
   border-color: var(--navy-100);
   font-weight: 700;
 }
+
+/* ==========================================================================
+   100% DA FESTA: o banner de todo perfil e o card da festa no painel
+   ========================================================================== */
+
+/* Confete: pecas pequenas caindo por toda a altura da camada. Fica dentro de
+   .abertura__recorte (preso ao raio do card) ou do proprio card da metrica. */
+.confete {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.confete__peca {
+  position: absolute;
+  top: -12%;
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+  opacity: 0.9;
+  animation-name: confete-cai;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.confete__peca--1 {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.confete__peca--2 {
+  width: 4px;
+  height: 14px;
+}
+
+@keyframes confete-cai {
+  from {
+    transform: translate3d(0, 0, 0) rotate(var(--giro));
+  }
+  50% {
+    transform: translate3d(14px, 60vh, 0) rotate(calc(var(--giro) + 220deg));
+  }
+  to {
+    transform: translate3d(-10px, 120vh, 0) rotate(calc(var(--giro) + 440deg));
+  }
+}
+
+/* No card a queda e curta: o confete cai a altura do card, nao a da tela. */
+.confete--card .confete__peca {
+  animation-name: confete-cai-curto;
+  opacity: 0.85;
+}
+
+@keyframes confete-cai-curto {
+  from {
+    transform: translate3d(0, 0, 0) rotate(var(--giro));
+  }
+  to {
+    transform: translate3d(-8px, 190px, 0) rotate(calc(var(--giro) + 360deg));
+  }
+}
+
+.abertura--arte .chip--cesta100 {
+  background: #fff;
+  color: var(--navy-800);
+  font-weight: 800;
+}
+
+/* O card da festa batido: no azul do sistema (navy-100 com borda navy-700,
+   o destaque de sempre), a barra brilhando e o selo. */
+.metrica--comemora {
+  position: relative;
+  overflow: hidden;
+  background: var(--navy-100);
+  border-color: var(--navy-700);
+}
+
+.metrica--comemora .metrica__trilho--cesta {
+  background-image: linear-gradient(
+    110deg,
+    var(--navy-500) 0%,
+    var(--navy-500) 40%,
+    var(--navy-200) 50%,
+    var(--navy-500) 60%,
+    var(--navy-500) 100%
+  );
+  background-size: 250% 100%;
+  animation: barra-brilha 2.4s linear infinite;
+}
+
+@keyframes barra-brilha {
+  from { background-position: 100% 0; }
+  to { background-position: -150% 0; }
+}
+
+.metrica--comemora .metrica__nota {
+  color: var(--text-on-light-primary);
+  font-weight: 700;
+}
+
+.metrica__selo {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--navy-800);
+  color: #fff;
+  font-family: var(--font-condensed);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: var(--tracking-label);
+  transform: rotate(6deg);
+  animation: selo-pulsa 2s ease-in-out infinite;
+}
+
+@keyframes selo-pulsa {
+  0%, 100% { transform: rotate(6deg) scale(1); }
+  50% { transform: rotate(-4deg) scale(1.12); }
+}
+
+/* O conteudo do card por cima do confete. */
+.metrica--comemora .metrica__rotulo,
+.metrica--comemora .metrica__corpo {
+  position: relative;
+}
+
+/* O modal da comemoracao: o mascote pulando, a manchete e o confete por
+   tras de tudo, preso ao corpo do modal. */
+.comemoracao {
+  position: relative;
+  text-align: center;
+  padding: var(--space-2) var(--space-2) var(--space-3);
+}
+
+.confete--modal {
+  inset: calc(-1 * var(--space-6));
+}
+
+.confete--modal .confete__peca {
+  animation-name: confete-cai-curto;
+}
+
+.comemoracao__mascote,
+.comemoracao__olho,
+.comemoracao__titulo,
+.comemoracao__texto,
+.comemoracao__frase {
+  position: relative;
+}
+
+.comemoracao__mascote {
+  display: block;
+  height: 132px;
+  margin: 0 auto var(--space-3);
+  filter: drop-shadow(0 6px 12px rgba(13, 35, 82, 0.22));
+  animation: mascote-quica 1.6s ease-in-out infinite;
+}
+
+@keyframes mascote-quica {
+  0%, 100% { transform: rotate(-6deg) translateY(0); }
+  45% { transform: rotate(-2deg) translateY(-10px); }
+  60% { transform: rotate(-5deg) translateY(-2px); }
+}
+
+.comemoracao__olho {
+  margin: 0;
+  font-family: var(--font-condensed);
+  font-size: var(--size-caption);
+  font-weight: 800;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-accent);
+}
+
+.comemoracao__titulo {
+  margin: var(--space-2) 0 0;
+  font-family: var(--font-body);
+  font-size: 26px;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: var(--tracking-titulo);
+  color: var(--text-on-light-primary);
+  text-wrap: balance;
+}
+
+/* O 100% no mesmo tamanho do resto: so a cor e um sublinhado em onda o
+   separam. */
+.comemoracao__numero {
+  color: var(--navy-500);
+  text-decoration: underline wavy var(--navy-300);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+
+.comemoracao__texto {
+  margin: var(--space-4) auto 0;
+  max-width: 34ch;
+  font-family: var(--font-serif);
+  font-size: var(--size-body-md);
+  line-height: var(--lh-body-md);
+  color: var(--text-on-light-secondary);
+}
+
+.comemoracao__frase {
+  margin: var(--space-3) 0 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  color: var(--text-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confete__peca,
+  .comemoracao__mascote,
+  .metrica--comemora .metrica__trilho--cesta,
+  .metrica__selo {
+    animation: none;
+  }
+  .confete__peca {
+    top: auto;
+    transform: rotate(var(--giro));
+  }
+}

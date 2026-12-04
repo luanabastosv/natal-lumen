@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import AvisoDeLinkPago from "../feedback/AvisoDeLinkPago.jsx";
 import ConviteDeOracao from "../feedback/ConviteDeOracao.jsx";
+import ComemoracaoCesta from "../feedback/ComemoracaoCesta.jsx";
 import BarraLateral from "./BarraLateral.jsx";
 import BarraMobile from "./BarraMobile.jsx";
 import RodapeSistema from "./RodapeSistema.jsx";
@@ -21,6 +22,7 @@ function lerRecolhida() {
 
 export default function LayoutSistema() {
   const [menuAberto, definirMenuAberto] = useState(false);
+  const [comemorando, definirComemorando] = useState(null);
   const [recolhida, definirRecolhida] = useState(lerRecolhida);
 
   function alternarRecolhida() {
@@ -60,7 +62,10 @@ export default function LayoutSistema() {
       {/* Fica aqui, e nao numa pagina: no primeiro acesso do dia a pessoa entra
           por onde o trabalho dela pede, e muita gente nunca passa pelo painel.
           Ele mesmo decide se aparece. */}
-      <ConviteDeOracao />
+      {/* Os 100% da cesta: quando o modal de comemoracao abre, o convite de
+          oracao daquela visita fica de fora (null = ainda decidindo). */}
+      <ComemoracaoCesta aoDecidir={definirComemorando} />
+      {comemorando === false && <ConviteDeOracao />}
       {/* O padrinho paga o link do cartao minutos depois: o aviso aparece onde
           quem gerou o link estiver. */}
       <AvisoDeLinkPago />

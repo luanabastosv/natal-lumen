@@ -1,3 +1,5 @@
+import Confete from "./Confete.jsx";
+
 /** Um numero do painel, em tile compacto.
  *
  * E o `Numero` apertado: mesmo conteudo, um terco da altura. A diferenca nao
@@ -20,11 +22,19 @@ const TONS = {
 // `etiqueta`: uma palavra ao lado do rotulo, para o numero que esta ali so de
 // informacao e nao e trabalho de quem olha (as ave-marias no painel da
 // intercessao). `informativa` da a esse numero o fundo de fora da fileira.
-export default function Metrica({ rotulo, valor, de, nota, tom = "neutro", destaque, apagada, etiqueta, informativa }) {
+// `comemorar`: a meta foi batida (100%). O card vira festa: confete por
+// cima, a barra brilhando e um selo "100%" no canto.
+export default function Metrica({ rotulo, valor, de, nota, tom = "neutro", destaque, apagada, etiqueta, informativa, comemorar }) {
   const parte = de > 0 ? Math.min(100, Math.round((valor / de) * 100)) : null;
 
   return (
-    <div className={`metrica ${destaque ? "metrica--destaque" : ""} ${apagada ? "metrica--apagada" : ""} ${informativa ? "metrica--informativa" : ""}`.trim()}>
+    <div className={`metrica ${destaque ? "metrica--destaque" : ""} ${apagada ? "metrica--apagada" : ""} ${informativa ? "metrica--informativa" : ""} ${comemorar ? "metrica--comemora" : ""}`.trim()}>
+      {comemorar && <Confete pecas={18} className="confete--card" />}
+      {comemorar && (
+        <span className="metrica__selo" aria-hidden="true">
+          100%
+        </span>
+      )}
       <span className="metrica__rotulo">
         {rotulo}
         {etiqueta && <span className="etiqueta etiqueta--neutra metrica__etiqueta">{etiqueta}</span>}

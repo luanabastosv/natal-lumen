@@ -18,7 +18,8 @@ import FichaSimples from "../components/dados/FichaSimples.jsx";
 import AtividadeEquipe from "../components/dados/AtividadeEquipe.jsx";
 import PainelMonitoria from "../components/dados/PainelMonitoria.jsx";
 import PainelIntercessao from "../components/dados/PainelIntercessao.jsx";
-import { buscarRelatorio } from "../services/painel.js";
+import { buscarMarcos, buscarRelatorio } from "../services/painel.js";
+import { simulaCesta100 } from "../utils/simulacao.js";
 import { listarCuidados } from "../services/cuidados.js";
 import { buscarPainelMonitoria } from "../services/monitoria.js";
 import { buscarProgramacao } from "../services/programacao.js";
@@ -175,6 +176,23 @@ export default function Painel() {
     };
   }, [edicaoAtiva]);
 
+  // As metas batidas da edicao inteira (100% da cesta): a tag no banner,
+  // para todo perfil. A comemoracao grande e o modal do layout
+  // (ComemoracaoCesta). No local, `?cesta100` simula (utils/simulacao.js).
+  const simularCesta100 = simulaCesta100();
+  const [marcos, definirMarcos] = useState(null);
+  useEffect(() => {
+    if (!edicaoAtiva) return undefined;
+    let vivo = true;
+    buscarMarcos(edicaoAtiva)
+      .then((m) => vivo && definirMarcos(m))
+      .catch(() => vivo && definirMarcos(null));
+    return () => {
+      vivo = false;
+    };
+  }, [edicaoAtiva]);
+  const cesta100 = simularCesta100 || Boolean(marcos?.cesta_completa);
+
   // A divisao em nucleos que a coordenacao da monitoria fez: a coordenacao
   // geral acompanha daqui, so leitura. Falha aqui nao derruba o painel.
   const [nucleos, definirNucleos] = useState(null);
@@ -257,7 +275,12 @@ export default function Painel() {
     };
   }, [podeVerNumeros, edicaoAtiva]);
 
-  const r = relatorio?.resumo;
+  const rDoServidor = relatorio?.resumo;
+  // Na simulacao local, a cesta aparece inteira tambem nos numeros do painel.
+  const r =
+    simularCesta100 && rDoServidor
+      ? { ...rDoServidor, cesta_feitos: rDoServidor.criancas }
+      : rDoServidor;
   // Antes da campanha da festa, tudo o que fala dela aparece apagado. Vem da
   // edicao da sessao, e nao do relatorio: o botao da lateral recarrega as
   // edicoes, e o painel acompanha sem buscar os numeros de novo.
@@ -267,6 +290,9 @@ export default function Painel() {
   // DELE. Quem diz isso e o backend, junto com os numeros que ja vieram
   // filtrados; a tela nao olha o nome do perfil.
   const soMinhas = Boolean(relatorio?.so_minhas_criancas);
+  // A barra da cesta cheia: a da edicao, para a coordenacao; a dele (as
+  // criancas da lista dele), para o comissario.
+  const cestaCompleta = Boolean(r && r.criancas > 0 && r.cesta_feitos >= r.criancas);
   // Comissario sem nenhuma crianca atribuida: tres zeros nao explicam nada,
   // uma frase sim. A edicao vazia da coordenacao continua mostrando os zeros —
   // la eles sao a noticia.
@@ -452,6 +478,7 @@ export default function Painel() {
                 {rotuloDoPerfil(vinculoAtivo.perfil)}
               </span>
             )}
+            {cesta100 && <span className="chip chip--cesta100">⭐ 100% da cesta</span>}
             {faltamDias !== null && (
               <span className="chip chip--contagem">
                 {faltamDias === 0
@@ -525,7 +552,14 @@ export default function Painel() {
                     valor={r.cesta_feitos}
                     de={r.criancas}
                     tom="cesta"
-                    nota={`faltam ${r.criancas - r.cesta_feitos}`}
+                    comemorar={cestaCompleta}
+                    nota={
+                      cestaCompleta
+                        ? soMinhas
+                          ? "todas as suas com padrinho! 🎉"
+                          : "nenhuma criança sem padrinho! 🎉"
+                        : `faltam ${r.criancas - r.cesta_feitos}`
+                    }
                   />
                   <Metrica
                     rotulo="Apadrinhamento · festa"
