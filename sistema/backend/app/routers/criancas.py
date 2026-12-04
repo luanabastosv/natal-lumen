@@ -9,7 +9,7 @@ import json
 import uuid
 from collections import defaultdict
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from sqlalchemy import case, func, or_, select
@@ -416,6 +416,10 @@ def listar(
     sem_comissario: bool = Query(
         default=False, description="So as criancas que ainda nao tem responsavel"
     ),
+    sem_padrinho: Literal["cesta", "festa"] | None = Query(
+        default=None,
+        description="So as criancas (que nao desistiram) ainda sem apadrinhamento pago deste tipo",
+    ),
     busca: str | None = None,
     codigo: str | None = Query(default=None, description="Busca por codigo exato"),
     pagina: int = Query(default=1, ge=1),
@@ -459,7 +463,7 @@ def listar(
     # capta em alguma edicao. Com edicao, vale a daquela edicao — a mesma
     # pessoa pode coordenar uma e so monitorar a seguinte.
     capta = _ve_padrinho(ctx, edicao_id) if edicao_id is not None else ctx.pode("ver_padrinhos")
-    if (comissario_id is not None or sem_comissario) and not capta:
+    if (comissario_id is not None or sem_comissario or sem_padrinho) and not capta:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
             "Este perfil nao trabalha com comissario responsavel.",
@@ -474,6 +478,20 @@ def listar(
         )
     if sem_comissario:
         condicao = condicao & Crianca.comissario_id.is_(None)
+    # "Faltando padrinho" e o mesmo criterio das abas: so o apadrinhamento que
+    # vale tira a crianca da conta. O prometido, ainda sem pagamento, e
+    # justamente o trabalho que falta. Quem desistiu nao falta.
+    if sem_padrinho:
+        tem = (
+            select(Apadrinhamento.crianca_id)
+            .where(
+                Apadrinhamento.crianca_id == Crianca.id,
+                Apadrinhamento.tipo == sem_padrinho,
+                CONFIRMADO,
+            )
+            .exists()
+        )
+        condicao = condicao & ~tem & Crianca.desistiu_em.is_(None)
 
     if busca:
         termo = f"%{busca.strip()}%"

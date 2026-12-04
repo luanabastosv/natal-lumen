@@ -817,6 +817,27 @@ def main() -> None:
                               tipo="cesta", valor=120))
         db.commit()
 
+        # Filtro "faltando padrinho": o prometido ainda falta; o pago, nao.
+        def ids_sem(tipo):
+            r = cc.get("/criancas", params={"edicao_id": edicao.id, "sem_padrinho": tipo,
+                                            "por_pagina": 200})
+            return [c["id"] for c in r.json().get("itens", [])] if r.status_code == 200 else None
+        verifica("sem padrinho de cesta: o prometido ainda aparece", ana["id"] in (ids_sem("cesta") or []))
+        r = cc.get("/criancas", params={"edicao_id": edicao.id, "sem_padrinho": "outro"})
+        verifica("tipo desconhecido e recusado", r.status_code == 422, str(r.status_code))
+        from datetime import date as _date
+        from app.models import Pagamento
+        pag = Pagamento(padrinho_id=padrinho.id, valor=120, data=_date(2026, 11, 5))
+        db.add(pag); db.flush()
+        apad = db.scalars(select(Apadrinhamento).where(Apadrinhamento.crianca_id == ana["id"])).first()
+        apad.pagamento_id = pag.id
+        db.commit()
+        verifica("pago sai do 'sem padrinho de cesta'", ana["id"] not in (ids_sem("cesta") or [ana["id"]]))
+        verifica("mas continua no 'sem padrinho de festa'", ana["id"] in (ids_sem("festa") or []))
+        apad.pagamento_id = None
+        db.delete(pag)
+        db.commit()
+
         r = cc.get(f"/criancas/{ana['id']}")
         ficha = r.json()
         verifica("com padrinho, a ficha lista o apadrinhamento",
@@ -891,6 +912,9 @@ def main() -> None:
         # As portas dos fundos: a mesma informacao, por filtro e por resumo.
         r = cmon.get("/criancas", params={"edicao_id": edicao.id, "sem_comissario": True})
         verifica("monitor nao filtra por 'sem responsavel'",
+                 r.status_code == 403, str(r.status_code))
+        r = cmon.get("/criancas", params={"edicao_id": edicao.id, "sem_padrinho": "cesta"})
+        verifica("monitor nao filtra por 'faltando padrinho'",
                  r.status_code == 403, str(r.status_code))
         r = cmon.get("/criancas", params={"edicao_id": edicao.id, "comissario_id": coord.id})
         verifica("monitor nao filtra por comissario",

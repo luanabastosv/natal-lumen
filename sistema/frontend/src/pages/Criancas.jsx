@@ -150,6 +150,9 @@ export default function Criancas() {
   // quem responde por cada crianca.
   const [comissarios, definirComissarios] = useState([]);
   const [filtroComissario, definirFiltroComissario] = useState("");
+  // "" | "cesta" | "festa": so as criancas que ainda nao tem padrinho pago
+  // daquele tipo (o prometido conta como faltando).
+  const [filtroPadrinho, definirFiltroPadrinho] = useState("");
   const [atribuindo, definirAtribuindo] = useState(false);
 
   const [formAberto, definirFormAberto] = useState(false);
@@ -312,6 +315,7 @@ export default function Criancas() {
           instituicao_id: abaAtiva === TODAS ? "" : abaAtiva,
           comissario_id: filtroComissario === SEM_RESPONSAVEL ? "" : filtroComissario,
           sem_comissario: filtroComissario === SEM_RESPONSAVEL ? true : "",
+          sem_padrinho: veCaptacao ? filtroPadrinho : "",
           busca: termo,
           pagina,
           por_pagina: POR_PAGINA,
@@ -322,7 +326,7 @@ export default function Criancas() {
     } finally {
       definirCarregando(false);
     }
-  }, [edicaoAtiva, abaAtiva, filtroComissario, termo, pagina, semAbaTodas, abasDaEdicao]);
+  }, [edicaoAtiva, abaAtiva, filtroComissario, filtroPadrinho, veCaptacao, termo, pagina, semAbaTodas, abasDaEdicao]);
 
   useEffect(() => {
     // Buscar no servidor e justamente o que este efeito existe para fazer: a
@@ -367,6 +371,7 @@ export default function Criancas() {
       instituicao_id: abaAtiva === TODAS ? "" : abaAtiva,
       comissario_id: filtroComissario === SEM_RESPONSAVEL ? "" : filtroComissario,
       sem_comissario: filtroComissario === SEM_RESPONSAVEL ? true : "",
+      sem_padrinho: veCaptacao ? filtroPadrinho : "",
       busca: termo,
       por_pagina: POR_PAGINA_MAXIMO,
     };
@@ -730,13 +735,29 @@ export default function Criancas() {
             ))}
           </Selecao>
         )}
-        {!estreita && (busca || filtroComissario) && (
+        {veCaptacao && (
+          <Selecao
+            value={filtroPadrinho}
+            onChange={(e) => {
+              definirFiltroPadrinho(e.target.value);
+              definirPagina(1);
+              definirMarcadas([]);
+            }}
+            aria-label="Filtrar por apadrinhamento"
+          >
+            <option value="">Todas as crianças</option>
+            <option value="cesta">Faltando padrinho de cesta</option>
+            {veFesta && <option value="festa">Faltando padrinho de festa</option>}
+          </Selecao>
+        )}
+        {!estreita && (busca || filtroComissario || filtroPadrinho) && (
           <Button
             size="sm"
             variant="ghost"
             onClick={() => {
               definirBusca("");
               definirFiltroComissario("");
+              definirFiltroPadrinho("");
               definirPagina(1);
             }}
           >
