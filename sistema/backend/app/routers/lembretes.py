@@ -470,7 +470,7 @@ def convite_publicado(nome: str, db: BD):
 
 @router.get("/criancas-esperando")
 def criancas_esperando(db: BD):
-    """Quantas criancas da edicao ativa ainda esperam um padrinho de cesta.
+    """Quantas criancas das edicoes ativas ainda esperam um padrinho de cesta.
 
     SEM sessao: quem le e o fluxo do BotConversa, depois de mandar o cartao ao
     padrinho, para o recado "ainda temos N criancas esperando". So devolve o
@@ -480,16 +480,15 @@ def criancas_esperando(db: BD):
     """
     from app.routers.lotes import _ocupados  # evita import circular na carga
 
-    edicao_id = db.scalar(
-        select(Edicao.id).where(Edicao.ativa.is_(True)).order_by(Edicao.id.desc()).limit(1)
-    )
-    total = 0
-    if edicao_id is not None:
-        ids = db.scalars(
-            select(Crianca.id).where(Crianca.edicao_id == edicao_id, Crianca.desistiu_em.is_(None))
-        ).all()
-        ocupados = _ocupados(db, ids) if ids else set()
-        total = sum(1 for i in ids if (i, TipoApadrinhamento.CESTA) not in ocupados)
+    # Soma as edicoes ativas: pode haver mais de uma no ano (a de adolescentes
+    # nasceu vazia, e escolher so uma devolvia zero).
+    ids = db.scalars(
+        select(Crianca.id)
+        .join(Edicao, Edicao.id == Crianca.edicao_id)
+        .where(Edicao.ativa.is_(True), Crianca.desistiu_em.is_(None))
+    ).all()
+    ocupados = _ocupados(db, ids) if ids else set()
+    total = sum(1 for i in ids if (i, TipoApadrinhamento.CESTA) not in ocupados)
     return {
         "total": total,
         "texto": f"{total} {'crianca' if total == 1 else 'criancas'}".replace("crianca", "criança"),
