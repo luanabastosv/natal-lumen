@@ -42,7 +42,8 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.config import config
 from app.database import get_db
-from app.models import Apadrinhamento, Cartao, Crianca, DiaEvento, EnvioLembrete, Padrinho
+from app.models import Apadrinhamento, Cartao, Crianca, DiaEvento, Edicao, EnvioLembrete, Padrinho
+from app.models.tipos import TipoApadrinhamento
 from app.schemas.lembretes import (
     CartaoDoLembrete,
     DiaLembretes,
@@ -465,3 +466,31 @@ def convite_publicado(nome: str, db: BD):
         # E imagem de crianca: nada de cache compartilhado no caminho.
         headers={"Cache-Control": "private, no-store"},
     )
+
+
+@router.get("/criancas-esperando")
+def criancas_esperando(db: BD):
+    """Quantas criancas da edicao ativa ainda esperam um padrinho de cesta.
+
+    SEM sessao: quem le e o fluxo do BotConversa, depois de mandar o cartao ao
+    padrinho, para o recado "ainda temos N criancas esperando". So devolve o
+    numero (o mesmo que o sorrisometro ja mostra em publico), nada de crianca.
+    Mesma conta da mensagem do lote: cesta livre = sem apadrinhamento pago,
+    prometido ou reservado, entre as criancas que nao desistiram.
+    """
+    from app.routers.lotes import _ocupados  # evita import circular na carga
+
+    edicao_id = db.scalar(
+        select(Edicao.id).where(Edicao.ativa.is_(True)).order_by(Edicao.id.desc()).limit(1)
+    )
+    total = 0
+    if edicao_id is not None:
+        ids = db.scalars(
+            select(Crianca.id).where(Crianca.edicao_id == edicao_id, Crianca.desistiu_em.is_(None))
+        ).all()
+        ocupados = _ocupados(db, ids) if ids else set()
+        total = sum(1 for i in ids if (i, TipoApadrinhamento.CESTA) not in ocupados)
+    return {
+        "total": total,
+        "texto": f"{total} {'crianca' if total == 1 else 'criancas'}".replace("crianca", "criança"),
+    }

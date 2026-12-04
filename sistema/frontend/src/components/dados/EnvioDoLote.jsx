@@ -68,7 +68,7 @@ function mensagem(grupo, semPadrinho) {
     nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : nomes[0];
   const ainda =
     semPadrinho > 0
-      ? `Ainda temos ${semPadrinho} ${semPadrinho === 1 ? "criança esperando" : "crianças esperando"} um padrinho este ano. Se tiver interesse em contribuir mais ou apadrinhar outra criança, é só responder aqui 😊`
+      ? `Ainda temos *${semPadrinho} ${semPadrinho === 1 ? "criança" : "crianças"}* esperando um padrinho este ano. Se tiver interesse em contribuir mais ou apadrinhar outra criança, é só responder aqui 😊`
       : "Ainda temos crianças esperando um padrinho este ano. Se tiver interesse em contribuir mais ou apadrinhar outra criança, é só responder aqui 😊";
   return (
     `Oi, ${primeiroNome(grupo.padrinho)}! Muito obrigado por apadrinhar ${criancas} ` +
