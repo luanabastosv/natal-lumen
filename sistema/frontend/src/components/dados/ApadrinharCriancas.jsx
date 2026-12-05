@@ -9,6 +9,7 @@ import Mensagem from "../feedback/Mensagem.jsx";
 import Modal from "../feedback/Modal.jsx";
 import LinkDePagamento from "./LinkDePagamento.jsx";
 import EtiquetaDesistente from "../core/EtiquetaDesistente.jsx";
+import EtiquetaDia from "../core/EtiquetaDia.jsx";
 import { useNotificar } from "../../contexts/useNotificar.js";
 import { useSessao } from "../../contexts/useSessao.js";
 import { listarCriancas } from "../../services/criancas.js";
@@ -1021,6 +1022,11 @@ export default function ApadrinharCriancas({
               </span>
 
               <span className="ficha__linha-etiquetas">
+                {/* O dia da crianca no evento: o padrinho que vai ao evento
+                    escolhe pelo dia em que pode ir. */}
+                {c?.dia_evento && (
+                  <EtiquetaDia data={c.dia_evento} descricao={c.dia_evento_descricao} />
+                )}
                 {c?.desistiu_em && <EtiquetaDesistente />}
                 {completa && !c.desistiu_em && (
                   /* Reservada por um link ainda nao e apadrinhada: diz que o
