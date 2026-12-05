@@ -34,7 +34,7 @@ servida por um link publico assinado daqui mesmo.
 
 from collections import defaultdict
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
@@ -469,8 +469,12 @@ def convite_publicado(nome: str, db: BD):
 
 
 @router.get("/criancas-esperando")
-def criancas_esperando(db: BD):
-    """Quantas criancas das edicoes ativas ainda esperam um padrinho de cesta.
+def criancas_esperando(db: BD, tipo: Literal["cesta", "festa"] = "festa"):
+    """Quantas criancas das edicoes ativas ainda esperam um padrinho de festa.
+
+    Era de cesta ate 04/12/2026, quando a cesta bateu 100% e o recado passou a
+    pedir festa. O padrao e festa porque o link no fluxo nao muda; ?tipo=cesta
+    ainda devolve a conta antiga.
 
     SEM sessao: quem le e o fluxo do BotConversa, depois de mandar o cartao ao
     padrinho, para o recado "ainda temos N criancas esperando". So devolve o
@@ -488,7 +492,7 @@ def criancas_esperando(db: BD):
         .where(Edicao.ativa.is_(True), Crianca.desistiu_em.is_(None))
     ).all()
     ocupados = _ocupados(db, ids) if ids else set()
-    total = sum(1 for i in ids if (i, TipoApadrinhamento.CESTA) not in ocupados)
+    total = sum(1 for i in ids if (i, TipoApadrinhamento(tipo)) not in ocupados)
     return {
         "total": total,
         "texto": f"{total} {'crianca' if total == 1 else 'criancas'}".replace("crianca", "criança"),
