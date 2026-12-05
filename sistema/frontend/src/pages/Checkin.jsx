@@ -10,7 +10,7 @@ import {
   listaDoCheckin,
   marcarFalta,
 } from "../services/logistica.js";
-import { Cuidado, Visto, Xis } from "../components/core/icones.jsx";
+import { Visto, Xis } from "../components/core/icones.jsx";
 import Estrelinhas from "../components/feedback/Estrelinhas.jsx";
 import { formatarData } from "../utils/dinheiro.js";
 import EtiquetaDesistente from "../components/core/EtiquetaDesistente.jsx";
@@ -253,15 +253,9 @@ function CheckinPorLista({ comBusca = false }) {
                   <td>{l.codigo}</td>
                   <td>
                     {l.nome}
-                    {/* A autorizacao avisa um cuidado: o monitor recebe a
-                        crianca, e e para ele que o aviso mais importa. No
-                        celular a dica nao existe, entao o que e vai escrito
-                        embaixo do nome. */}
-                    {l.cuidados && (
-                      <span className="checkin-lista__cuidados">
-                        <Cuidado t={12} /> {l.cuidados}
-                      </span>
-                    )}
+                    {/* Os cuidados (necessidade especial, alergia) nao
+                        aparecem aqui de proposito: o check-in so precisa do
+                        nome e dos dois botoes. */}
                     {variasInstituicoes && (
                       <span className="campo__dica">{l.instituicao}</span>
                     )}
