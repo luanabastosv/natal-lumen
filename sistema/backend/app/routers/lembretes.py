@@ -84,10 +84,31 @@ def _canal(nome: str):
     return modulo
 
 
-def _disparar(nome: str, c: botconversa.Convite) -> str:
-    """Manda pelo canal e devolve o contato_id como fica gravado."""
-    contato_id = CANAIS[nome].enviar(c)
-    return f"{PREFIXO_MANYCHAT}{contato_id}" if nome == "manychat" else contato_id
+def _disparar(nome: str, c: botconversa.Convite, db: Session | None = None) -> str:
+    """Manda pelo canal e devolve o contato_id como fica gravado.
+
+    No ManyChat, um envio anterior para o mesmo numero (inclusive teste) ja
+    sabe o id do contato: a API nao acha contato pelo numero do WhatsApp.
+    """
+    if nome != "manychat":
+        return CANAIS[nome].enviar(c)
+    conhecido = None
+    if db is not None:
+        conhecido = db.scalar(
+            select(EnvioLembrete.contato_id)
+            .where(
+                EnvioLembrete.telefone == c.telefone,
+                EnvioLembrete.contato_id.like(f"{PREFIXO_MANYCHAT}%"),
+            )
+            .order_by(EnvioLembrete.id.desc())
+            .limit(1)
+        )
+    contato_id = (
+        manychat.enviar(c, conhecido[len(PREFIXO_MANYCHAT):])
+        if conhecido
+        else manychat.enviar(c)
+    )
+    return f"{PREFIXO_MANYCHAT}{contato_id}"
 
 def _situacao(
     faltam: int, whatsapp_valido: bool, sinalizado: bool = False, a_conferir: int = 0,
@@ -385,7 +406,7 @@ def enviar(pedido: PedidoEnvio, db: BD, ctx: Enviar):
             continue
         telefone = whatsapp.telefone_e164(p.whatsapp)
         try:
-            contato_id = _disparar(pedido.canal, _convite(p.padrinho_nome, dia, pid, telefone))
+            contato_id = _disparar(pedido.canal, _convite(p.padrinho_nome, dia, pid, telefone), db)
         except botconversa.ErroBotConversa as e:
             _registrar(db, ctx, pid, dia.id, telefone, teste=False, erro=e.mensagem)
             db.commit()
@@ -425,7 +446,7 @@ def testar(pedido: PedidoTeste, db: BD, ctx: Enviar):
             status.HTTP_422_UNPROCESSABLE_ENTITY, "Nenhum cartao deste padrinho subiu ainda."
         )
     try:
-        contato_id = _disparar(pedido.canal, _convite(p.padrinho_nome, dia, p.padrinho_id, telefone))
+        contato_id = _disparar(pedido.canal, _convite(p.padrinho_nome, dia, p.padrinho_id, telefone), db)
     except botconversa.ErroBotConversa as e:
         _registrar(db, ctx, p.padrinho_id, dia.id, telefone, teste=True, erro=e.mensagem)
         db.commit()

@@ -112,6 +112,11 @@ def entrar(cliente: TestClient, email: str):
 
 
 def main() -> None:
+    # Nenhuma chave de verdade durante o teste: com o .env de quem testa
+    # preenchido, um envio "de mentira" saiu de verdade pelo ManyChat em
+    # 05/12/2026 para o numero ficticio do padrinho de teste.
+    for chave in ("botconversa_api_key", "manychat_api_key", "manychat_fluxo_convite"):
+        setattr(config, chave, "")
     db = SessionLocal()
     log_inicial = db.scalar(select(func.max(LogAtividade.id))) or 0
     limpar(db)
@@ -357,7 +362,8 @@ def main() -> None:
             pelo_mc = []
             mc_enviar, mc_configurado = manychat.enviar, manychat.configurado
             manychat.configurado = lambda: True
-            manychat.enviar = lambda c: pelo_mc.append(c) or "777"
+            ids_conhecidos = []
+            manychat.enviar = lambda c, contato_id=None: (pelo_mc.append(c), ids_conhecidos.append(contato_id)) and "777"
             try:
                 verifica("com os dois ligados, a lista oferece os dois",
                          cc.get(f"/lembretes?edicao_id={edicao.id}").json()[0]["canais"] == ["botconversa", "manychat"])
@@ -371,6 +377,11 @@ def main() -> None:
                 r = cc.post("/lembretes/enviar", json=corpo)
                 verifica("quem recebeu pelo ManyChat nao recebe de novo pelo BotConversa",
                          r.json().get("enviados") == [] and len(chamados) == antes)
+                r = cc.post("/lembretes/teste", json={"edicao_id": edicao.id, "dia_id": sabado.id,
+                                                       "padrinho_id": dois_dias.id, "telefone": "(85) 99999-0001",
+                                                       "canal": "manychat"})
+                verifica("o segundo envio ao mesmo numero reaproveita o contato do ManyChat",
+                         r.status_code == 200 and ids_conhecidos[-1] == "777", str(ids_conhecidos))
                 r = cc.post("/lembretes/enviar", json={**corpo, "canal": "outro"})
                 verifica("canal desconhecido recebe 422", r.status_code == 422)
             finally:

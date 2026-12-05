@@ -62,32 +62,36 @@ def _resposta(r: httpx.Response, o_que: str) -> dict:
     return dados
 
 
-def _id_existente(dados: dict) -> str | None:
-    """O id do contato, quando o ManyChat recusa a criacao por ja existir.
+def _mesmo_numero(a: str | None, b: str) -> bool:
+    """Compara pelos 8 ultimos digitos: o ManyChat pode guardar com ou sem o 9."""
+    da = "".join(c for c in (a or "") if c.isdigit())
+    db = "".join(c for c in b if c.isdigit())
+    return bool(da) and da[-8:] == db[-8:] and da[:4] == db[:4]
 
-    A busca por telefone da API (findBySystemField) so olha o telefone de SMS,
-    nao o do WhatsApp: testado em 05/12 com contatos de WhatsApp que existem e
-    nao foram achados. Entao o caminho e tentar criar e, se ja existir, ler o
-    id que vier na recusa.
+
+def _procurar_por_nome(cli: httpx.Client, convite: Convite) -> str | None:
+    """O id de um contato que ja existe, achado pelo nome e conferido pelo numero.
+
+    A API nao busca contato pelo numero do WhatsApp (findBySystemField so olha
+    o telefone de SMS, testado em 05/12) e, quando o numero ja existe, a recusa
+    do createSubscriber nao traz o id. Sobra a busca por nome, que e exata:
+    tenta o nome que NOS gravamos ao criar (acha quem ja recebeu um convite) e
+    depois o primeiro nome, que costuma ser o nome do perfil do WhatsApp.
     """
-    def procurar(no):
-        if isinstance(no, dict):
-            for chave in ("subscriber_id", "id"):
-                valor = no.get(chave)
-                if isinstance(valor, (int, str)) and str(valor).isdigit():
-                    return str(valor)
-            for v in no.values():
-                achado = procurar(v)
-                if achado:
-                    return achado
-        elif isinstance(no, list):
-            for v in no:
-                achado = procurar(v)
-                if achado:
-                    return achado
-        return None
-
-    return procurar(dados.get("details") or dados.get("data"))
+    partes = convite.nome_completo.split()
+    nomes = [convite.nome_completo.strip()]
+    if len(partes) > 2:
+        nomes.append(f"{partes[0]} {partes[-1]}")
+    if partes:
+        nomes.append(partes[0])
+    for nome in dict.fromkeys(n for n in nomes if n):
+        r = cli.get("/fb/subscriber/findByName", params={"name": nome})
+        if r.status_code != 200:
+            continue
+        for s in (r.json().get("data") or []):
+            if _mesmo_numero(s.get("whatsapp_phone"), convite.telefone):
+                return str(s["id"])
+    return None
 
 
 def _contato(cli: httpx.Client, convite: Convite) -> str:
@@ -109,17 +113,17 @@ def _contato(cli: httpx.Client, convite: Convite) -> str:
     if r.status_code == 200 and dados.get("status") == "success":
         return str(dados["data"]["id"])
 
-    existente = _id_existente(dados)
+    existente = _procurar_por_nome(cli, convite)
     if existente:
         return existente
     raise ErroManyChat(
-        f"O ManyChat nao aceitou o contato (erro {r.status_code}). "
-        "Se o padrinho ja conversou com esse numero, mande pelo BotConversa.",
+        "Esse numero ja e contato do ManyChat com outro nome, e a API nao deixa "
+        "acha-lo. Mande este padrinho pelo BotConversa.",
         detalhe=r.text[:300],
     )
 
 
-def enviar(convite: Convite) -> str:
+def enviar(convite: Convite, contato_id: str | None = None) -> str:
     """Prepara o contato e dispara a automacao do convite. Devolve o id do contato.
 
     Como no BotConversa, os campos sao gravados ANTES do disparo: o modelo le
@@ -130,7 +134,9 @@ def enviar(convite: Convite) -> str:
 
     try:
         with _cliente() as cli:
-            contato_id = _contato(cli, convite)
+            # O id de um envio anterior pelo ManyChat poupa a busca: o contato
+            # ja existe, e criar de novo seria recusado.
+            contato_id = contato_id or _contato(cli, convite)
             _resposta(
                 cli.post(
                     "/fb/subscriber/setCustomFields",
