@@ -36,6 +36,7 @@ from app.routers import (
     painel,
     perfis,
     programacao,
+    ser_feliz,
     usuarios,
     visitantes,
 )
@@ -90,6 +91,7 @@ for router in (
     painel.router,
     perfis.router,
     programacao.router,
+    ser_feliz.router,
     usuarios.router,
     visitantes.router,
 ):

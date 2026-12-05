@@ -25,6 +25,7 @@ import { buscarPainelMonitoria } from "../services/monitoria.js";
 import { buscarProgramacao } from "../services/programacao.js";
 import NucleosDoEvento from "../components/dados/NucleosDoEvento.jsx";
 import DiaDoEvento from "../components/dados/DiaDoEvento.jsx";
+import PainelSerFeliz from "../components/dados/PainelSerFeliz.jsx";
 import { eCoordenacaoGeral } from "../components/layout/menu.js";
 import { rotuloDia } from "../utils/dinheiro.js";
 
@@ -251,6 +252,9 @@ export default function Painel() {
   // O quantitativo da intercessao: o painel inteiro da equipe que reza, e uma
   // secao a mais embaixo do painel da coordenacao.
   const veIntercessao = pode("ver_painel_intercessao");
+  // O painel do Ser Feliz: so para quem nao acompanha os numeros da edicao
+  // (o proprio perfil Ser Feliz). A coordenacao ve a conta na pagina.
+  const veSerFeliz = pode("marcar_retirada_cartao") && !podeVerNumeros;
   const intercessao = vinculoAtivo?.perfil === "Intercessao";
   const faltamDias = diasParaAFesta(relatorio?.por_dia);
   const maxPorDia = Math.max(1, ...(relatorio?.por_dia ?? []).map((d) => d.criancas));
@@ -953,7 +957,9 @@ export default function Painel() {
             <PainelIntercessao edicaoId={edicaoAtiva} secao={podeVerNumeros} />
           )}
 
-          {!podeVerNumeros && !coordMonitoria && !monitor && !veIntercessao && (
+          {veSerFeliz && edicaoAtiva && <PainelSerFeliz edicaoId={edicaoAtiva} />}
+
+          {!podeVerNumeros && !coordMonitoria && !monitor && !veIntercessao && !veSerFeliz && (
             <EmptyState
               titulo="Escolha por onde começar"
               corpo="Seu perfil não acompanha os números da edição. Use o menu ao lado: ele mostra tudo o que você alcança."

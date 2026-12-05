@@ -22,6 +22,7 @@ import NovoPadrinho from "./pages/NovoPadrinho.jsx";
 import Padrinhos from "./pages/Padrinhos.jsx";
 import CidadesEdicoes from "./pages/CidadesEdicoes.jsx";
 import Programacao from "./pages/Programacao.jsx";
+import SerFeliz from "./pages/SerFeliz.jsx";
 import Instituicoes from "./pages/Instituicoes.jsx";
 import Painel from "./pages/Painel.jsx";
 import Usuarios from "./pages/Usuarios.jsx";
@@ -45,6 +46,7 @@ const PRONTAS = {
   "/cidades-edicoes": <CidadesEdicoes />,
   "/programacao": <Programacao />,
   "/credenciamento": <Credenciamento />,
+  "/ser-feliz": <SerFeliz />,
 };
 
 const SECOES = ROTAS.filter((i) => i.para !== "/painel");

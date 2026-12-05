@@ -11,6 +11,7 @@ import {
   MenuPadrinhos,
   MenuPainel,
   MenuProgramacao,
+  MenuSerFeliz,
   MenuUsuarios,
   MenuVisitantes,
 } from "../core/icones.jsx";
@@ -39,7 +40,9 @@ export const ITENS_MENU = [
     para: "/cartoes",
     rotulo: "Cartões e Autorização",
     rotuloMenu: "Cartões e autorizações",
-    permissao: "subir_cartoes",
+    // ver_cartoes e o Ser Feliz: abre e baixa, mas nao sobe nem confere — os
+    // botoes de cada coisa olham a propria permissao dentro da tela.
+    permissoes: ["subir_cartoes", "ver_cartoes"],
     Icone: MenuCartoes,
   },
   { para: "/kits", rotulo: "Kits", permissao: "gerenciar_kits", Icone: MenuKits },
@@ -75,6 +78,15 @@ export const ITENS_MENU = [
     rotulo: "Cuidados especiais",
     soCoordenacaoGeral: true,
     Icone: MenuCuidados,
+  },
+  // O padrinho retira o cartao em maos no evento, e o Ser Feliz marca. Entra
+  // quem tem marcar_retirada_cartao: o perfil Ser Feliz, a coordenacao geral
+  // e a administracao geral.
+  {
+    para: "/ser-feliz",
+    rotulo: "Ser Feliz",
+    permissao: "marcar_retirada_cartao",
+    Icone: MenuSerFeliz,
   },
   { para: "/usuarios", rotulo: "Usuários", permissao: "gerenciar_usuarios", Icone: MenuUsuarios },
   // O quadro de horarios do dia do evento. Todo perfil da edicao abre: a
@@ -120,6 +132,7 @@ export const ESTRUTURA_MENU = [
     itens: ["/criancas", "/cartoes", "/checkin", "/checkout", "/cuidados"],
   },
   { para: "/padrinhos" },
+  { para: "/ser-feliz" },
   { para: "/kits" },
   { para: "/financeiro" },
   // Pagina propria, e nao item de Configuracoes: e o quadro do dia do evento,

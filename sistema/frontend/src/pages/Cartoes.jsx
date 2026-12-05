@@ -7,6 +7,7 @@ import FaixaDeAbas from "../components/core/FaixaDeAbas.jsx";
 import {
   ArquivoIcone,
   Atencao,
+  Baixar,
   ChevronDireita,
   ChevronEsquerda,
   ListaIcone,
@@ -1106,6 +1107,16 @@ export default function Cartoes() {
               <dd>{formatarDataHora(vendo.criado_em)}</dd>
             </dl>
           )}
+          {/* Baixar a imagem como arquivo. Mesma origem: o cookie da sessao
+              vai junto, e o `download` salva em vez de abrir. */}
+          <a
+            className="botao botao--secondary botao--sm"
+            style={{ marginTop: "var(--space-4)" }}
+            href={imagemDe(vendo)}
+            download={`${ehAutorizacao(vendo) ? "autorizacao" : `cartao-${vendo.tipo}`}-${vendo.crianca_codigo}.jpg`}
+          >
+            <Baixar t={16} /> Baixar
+          </a>
 
         </Modal>
       )}

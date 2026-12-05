@@ -9616,3 +9616,67 @@ button.checkin-lista__botao:not(:disabled):active {
     flex-basis: calc(100% - 30px);
   }
 }
+
+/* ---------- Ser Feliz: a retirada do cartao pelo padrinho ---------- */
+
+/* Mesma tabela do check-out, mas com duas colunas: o padrinho (com as
+   criancas embaixo) e o botao. A primeira coluna aqui e texto que quebra
+   linha, e nao o codigo curto do check-in. */
+.checkin-lista--ser-feliz td:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ser-feliz__criancas {
+  list-style: none;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  font-size: var(--size-body-sm);
+}
+
+.ser-feliz__criancas li + li {
+  margin-top: 2px;
+}
+
+.ser-feliz__codigo {
+  font-weight: 700;
+}
+
+.ser-feliz__tipo {
+  color: var(--text-on-light-muted);
+}
+
+@media (max-width: 720px) {
+  .checkin-lista--ser-feliz td:first-child {
+    font-size: inherit;
+  }
+}
+
+/* O painel do Ser Feliz: o numero e uma barra de progresso, no azul do sistema. */
+.ser-feliz-painel__numero {
+  margin: 0 0 var(--space-3);
+}
+
+.ser-feliz-painel__numero strong {
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ser-feliz-painel__de {
+  color: var(--text-on-light-muted);
+}
+
+.ser-feliz-painel__barra {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.ser-feliz-painel__barra .progresso__trilho {
+  height: 14px;
+}
+
+.ser-feliz-painel__marca {
+  background: var(--color-primary);
+}

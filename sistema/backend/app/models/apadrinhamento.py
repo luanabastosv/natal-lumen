@@ -67,6 +67,14 @@ class Padrinho(Base):
     # Ver `chave_envio` em Pagamento.
     chave_envio: Mapped[str | None] = mapped_column(String(64), unique=True)
 
+    # No evento o Ser Feliz entrega o cartao da crianca ao padrinho, em maos.
+    # Fica no PADRINHO, e nao no cartao: ele retira os de todas as criancas
+    # dele de uma vez. Ver routers/ser_feliz.py.
+    cartao_retirado_em: Mapped[MomentoOpcional]
+    cartao_retirado_por: Mapped[int | None] = mapped_column(
+        ForeignKey("usuarios.id", ondelete="SET NULL")
+    )
+
     criado_por: Mapped[int | None] = mapped_column(
         ForeignKey("usuarios.id", ondelete="SET NULL")
     )

@@ -88,6 +88,7 @@ const ORDEM_DAS_EQUIPES = [
   "Monitoria - monitores",
   "Estrutura",
   "Intercessao",
+  "Ser Feliz",
 ];
 
 export default function Usuarios() {

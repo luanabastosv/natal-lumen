@@ -76,6 +76,11 @@ PERMISSOES: dict[str, str] = {
     # quantitativo e da equipe e da coordenacao.
     "interceder": "Marcar as intercessoes pelas criancas: missa, adoracao, terco e jejum",
     "ver_painel_intercessao": "Ver o quantitativo da intercessao no painel",
+    # O Ser Feliz, desde 05/12/2026: abre e baixa os cartoes sem poder subir,
+    # trocar nem apagar (subir_cartoes faz tudo isso), e marca o padrinho que
+    # retirou o cartao em maos no evento.
+    "ver_cartoes": "Ver e baixar os cartoes e autorizacoes, sem subir nem editar",
+    "marcar_retirada_cartao": "Marcar o padrinho que retirou o cartao presencialmente",
 }
 
 # Os dois lados do comissariado partem da MESMA lista; a coordenacao da
@@ -181,6 +186,13 @@ PERFIS: dict[str, tuple[str, tuple[str, ...]]] = {
     "Intercessao": (
         "Reza pelas criancas e marca as vivencias de intercessao",
         ("ver_criancas", "interceder", "ver_painel_intercessao"),
+    ),
+    # Desde 05/12/2026: ve a edicao inteira — lista geral, dados e cartoes das
+    # criancas, sem editar nada — e marca na pagina Ser Feliz o padrinho que
+    # retirou o cartao presencialmente.
+    "Ser Feliz": (
+        "Ve as criancas e os cartoes, e marca o padrinho que retirou o cartao",
+        ("ver_criancas", "ver_cartoes", "marcar_retirada_cartao"),
     ),
 }
 

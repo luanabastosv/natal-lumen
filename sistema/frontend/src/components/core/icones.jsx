@@ -328,6 +328,18 @@ export function MenuCheckout({ t }) {
   );
 }
 
+/** Um sorriso: a pagina Ser Feliz, onde o padrinho retira o cartao. */
+export function MenuSerFeliz({ t }) {
+  return (
+    <Svg t={t}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M8.5 13.5c.9 1.4 2 2 3.5 2s2.6-.6 3.5-2" />
+      <path d="M9.5 9.5v.5" />
+      <path d="M14.5 9.5v.5" />
+    </Svg>
+  );
+}
+
 /** Cadeado: os botoes travados do check-in para a coordenacao. */
 export function Cadeado({ t, aberto = false }) {
   return (
