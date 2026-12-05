@@ -138,6 +138,17 @@ class Config(BaseSettings):
     botconversa_campo_id: int = 0
     botconversa_timeout_s: float = 20.0
 
+    # --- ManyChat (segundo numero do convite, com cota propria) ---
+    # Vazio = a opcao "ManyChat" fica desligada na tela de envio. Os ids dos
+    # campos sao os de Configuracoes -> Campos (o ManyChat os mostra como
+    # cuf_NNN); o fluxo e o "flow_ns" da automacao, que aparece na URL dela.
+    manychat_api_key: str = ""
+    manychat_fluxo_convite: str = ""
+    manychat_campo_nome: int = 15229671
+    manychat_campo_dia: int = 15229672
+    manychat_campo_cartao: int = 15229673
+    manychat_timeout_s: float = 20.0
+
     # --- Check-in ---
     # Liga o check-in em qualquer dia, para TODO perfil que faz check-in (o
     # monitor incluido): e para ver e ajustar a tela antes do evento. Liga-se
@@ -164,6 +175,16 @@ class Config(BaseSettings):
             and self.botconversa_campo_dia
             and self.botconversa_campo_cartao
             and self.botconversa_campo_id
+        )
+
+    @property
+    def manychat_ligado(self) -> bool:
+        return bool(
+            self.manychat_api_key
+            and self.manychat_fluxo_convite
+            and self.manychat_campo_nome
+            and self.manychat_campo_dia
+            and self.manychat_campo_cartao
         )
 
     @property

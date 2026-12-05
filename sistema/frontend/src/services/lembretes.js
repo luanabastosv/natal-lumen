@@ -7,20 +7,22 @@ export const listarLembretes = (edicaoId) => api.get(`/lembretes?edicao_id=${edi
 
 /** Manda o convite a estes padrinhos, num dia. O servidor so manda a quem
  *  esta pronto e ainda nao recebeu: pedir de novo nao duplica. */
-export const enviarLembretes = (edicaoId, diaId, padrinhoIds) =>
+export const enviarLembretes = (edicaoId, diaId, padrinhoIds, canal = "botconversa") =>
   api.post("/lembretes/enviar", {
     edicao_id: edicaoId,
     dia_id: diaId,
     padrinho_ids: padrinhoIds,
+    canal,
   });
 
 /** O convite deste padrinho, mas para o numero de quem testa. */
-export const testarLembrete = (edicaoId, diaId, padrinhoId, telefone) =>
+export const testarLembrete = (edicaoId, diaId, padrinhoId, telefone, canal = "botconversa") =>
   api.post("/lembretes/teste", {
     edicao_id: edicaoId,
     dia_id: diaId,
     padrinho_id: padrinhoId,
     telefone,
+    canal,
   });
 
 /** Endereco da imagem que o padrinho recebe ao tocar em "Abrir meu cartao!". */

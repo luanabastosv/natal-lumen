@@ -43,7 +43,7 @@ from app.models import (
     UsuarioInstituicao,
 )
 from app.seguranca.senhas import gerar_hash
-from app.servicos import arquivos, botconversa, convite
+from app.servicos import arquivos, botconversa, convite, manychat
 
 MARCA = "ZZ_LEM"
 SENHA = "senha-de-teste-123"
@@ -345,6 +345,36 @@ def main() -> None:
 
             verifica("captacao nao dispara",
                      cap.post("/lembretes/enviar", json=corpo).status_code == 403)
+
+            print("\nO envio pelo ManyChat")
+            botconversa.enviar = lambda c: chamados.append(c) or "999"
+            db.execute(delete(EnvioLembrete).where(EnvioLembrete.padrinho_id == dois_dias.id))
+            db.commit()
+            r = cc.post("/lembretes/enviar", json={**corpo, "canal": "manychat"})
+            verifica("ManyChat sem configurar recebe 503", r.status_code == 503, r.text[:200])
+            verifica("a lista so oferece o BotConversa",
+                     cc.get(f"/lembretes?edicao_id={edicao.id}").json()[0]["canais"] == ["botconversa"])
+            pelo_mc = []
+            mc_enviar, mc_configurado = manychat.enviar, manychat.configurado
+            manychat.configurado = lambda: True
+            manychat.enviar = lambda c: pelo_mc.append(c) or "777"
+            try:
+                verifica("com os dois ligados, a lista oferece os dois",
+                         cc.get(f"/lembretes?edicao_id={edicao.id}").json()[0]["canais"] == ["botconversa", "manychat"])
+                antes = len(chamados)
+                r = cc.post("/lembretes/enviar", json={**corpo, "canal": "manychat"})
+                verifica("sai pelo ManyChat, e nao pelo BotConversa",
+                         r.json().get("enviados") == [dois_dias.id] and len(pelo_mc) == 1 and len(chamados) == antes,
+                         r.text[:200])
+                sab4 = {p["padrinho_id"]: p for p in cc.get(f"/lembretes?edicao_id={edicao.id}").json()[0]["padrinhos"]}
+                verifica("a lista diz que saiu pelo ManyChat", sab4[dois_dias.id]["enviado_por"] == "manychat")
+                r = cc.post("/lembretes/enviar", json=corpo)
+                verifica("quem recebeu pelo ManyChat nao recebe de novo pelo BotConversa",
+                         r.json().get("enviados") == [] and len(chamados) == antes)
+                r = cc.post("/lembretes/enviar", json={**corpo, "canal": "outro"})
+                verifica("canal desconhecido recebe 422", r.status_code == 422)
+            finally:
+                manychat.enviar, manychat.configurado = mc_enviar, mc_configurado
         finally:
             botconversa.enviar, botconversa.configurado = original_enviar, original_configurado
             config.ambiente = ambiente_original

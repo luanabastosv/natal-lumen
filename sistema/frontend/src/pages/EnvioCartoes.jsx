@@ -66,6 +66,21 @@ const POR_PEDIDO = 5;
 const LEVAS = [10, 20, 40];
 const CHAVE_LEVA = "nl_envio_leva";
 const CHAVE_TELEFONE = "nl_telefone_teste";
+// Por onde o convite sai. Cada numero tem a sua cota diaria na Meta: acabou a
+// do BotConversa, troca para o ManyChat. A escolha fica guardada no navegador.
+const CANAIS = {
+  botconversa: "BotConversa (85 9172-2385)",
+  manychat: "ManyChat (85 9124-0810)",
+};
+const CHAVE_CANAL = "nl_envio_canal";
+
+function canalGuardado() {
+  try {
+    return localStorage.getItem(CHAVE_CANAL) ?? "botconversa";
+  } catch {
+    return "botconversa";
+  }
+}
 
 function levaGuardada() {
   try {
@@ -188,6 +203,16 @@ export default function EnvioCartoes() {
   const [testeDe, definirTesteDe] = useState(null);
   const [telefoneTeste, definirTelefoneTeste] = useState(telefoneGuardado);
   const [leva, definirLeva] = useState(levaGuardada);
+  const [canalEscolhido, definirCanal] = useState(canalGuardado);
+
+  function escolherCanal(c) {
+    definirCanal(c);
+    try {
+      localStorage.setItem(CHAVE_CANAL, c);
+    } catch {
+      // Sem guardar, vale so para esta visita.
+    }
+  }
 
   function escolherLeva(n) {
     definirLeva(n);
@@ -249,6 +274,9 @@ export default function EnvioCartoes() {
     .sort((a, b) => Number(Boolean(a.erro_envio)) - Number(Boolean(b.erro_envio)));
   const proximaLeva = Math.min(leva, aEnviar.length);
   const disparoLigado = Boolean(dia?.disparo_ligado);
+  const canais = dia?.canais ?? [];
+  // O canal guardado pode ter sido desligado no servidor: cai no primeiro ligado.
+  const canal = canais.includes(canalEscolhido) ? canalEscolhido : (canais[0] ?? "botconversa");
   // O lote so vale na producao; aqui no computador de testes, so o teste.
   const emLote = Boolean(dia?.envio_em_lote);
 
@@ -259,7 +287,7 @@ export default function EnvioCartoes() {
     const soma = { enviados: 0, falhas: [], pulados: 0 };
     try {
       for (let i = 0; i < ids.length; i += POR_PEDIDO) {
-        const r = await enviarLembretes(edicaoAtiva, dia.dia_id, ids.slice(i, i + POR_PEDIDO));
+        const r = await enviarLembretes(edicaoAtiva, dia.dia_id, ids.slice(i, i + POR_PEDIDO), canal);
         soma.enviados += r.enviados.length;
         soma.falhas.push(...r.falhas);
         soma.pulados += r.pulados.length;
@@ -279,7 +307,7 @@ export default function EnvioCartoes() {
     definirErroTeste("");
     definirTestando(true);
     try {
-      await testarLembrete(edicaoAtiva, dia.dia_id, testeDe.padrinho_id, telefoneTeste);
+      await testarLembrete(edicaoAtiva, dia.dia_id, testeDe.padrinho_id, telefoneTeste, canal);
       try {
         localStorage.setItem(CHAVE_TELEFONE, telefoneTeste);
       } catch {
@@ -392,6 +420,20 @@ export default function EnvioCartoes() {
                     >
                       Enviar todos ({aEnviar.length})
                     </Button>
+                  )}
+                  {canais.length > 1 && (
+                    <Selecao
+                      aria-label="Enviar por"
+                      value={canal}
+                      disabled={Boolean(andamento)}
+                      onChange={(e) => escolherCanal(e.target.value)}
+                    >
+                      {canais.map((c) => (
+                        <option key={c} value={c}>
+                          Por {CANAIS[c] ?? c}
+                        </option>
+                      ))}
+                    </Selecao>
                   )}
                   <Selecao
                     aria-label="Quantos por vez"
@@ -532,7 +574,7 @@ export default function EnvioCartoes() {
                               {p.enviado_em ? (
                                 <span
                                   className="etiqueta etiqueta--neutra"
-                                  title={`Convite enviado em ${new Date(p.enviado_em).toLocaleString("pt-BR")}`}
+                                  title={`Convite enviado em ${new Date(p.enviado_em).toLocaleString("pt-BR")}${p.enviado_por === "manychat" ? ", pelo ManyChat" : ", pelo BotConversa"}`}
                                 >
                                   Enviado
                                 </span>
@@ -648,8 +690,8 @@ export default function EnvioCartoes() {
             >
               <p>
                 O convite vai para <strong>{confirmando} padrinho(s)</strong> deste dia
-                {instituicao ? ", só da instituição escolhida" : ""}, pelo WhatsApp do
-                apadrinhamento online.
+                {instituicao ? ", só da instituição escolhida" : ""}, pelo{" "}
+                <strong>{CANAIS[canal] ?? canal}</strong>.
                 {confirmando < aEnviar.length &&
                   ` Depois desta leva, ainda faltam ${aEnviar.length - confirmando}.`}
               </p>
@@ -738,7 +780,8 @@ export default function EnvioCartoes() {
                 <form onSubmit={enviarTeste}>
                   <p>
                     O convite deste padrinho, com o nome, o dia e os cartões dele, vai para o
-                    <strong> seu</strong> WhatsApp. Ele não recebe nada.
+                    <strong> seu</strong> WhatsApp, pelo {CANAIS[canal] ?? canal}. Ele não recebe
+                    nada.
                   </p>
                   <Entrada
                     rotulo="Seu WhatsApp"

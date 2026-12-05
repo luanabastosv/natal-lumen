@@ -2,6 +2,8 @@
 
 from datetime import date, datetime
 
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -55,6 +57,8 @@ class LembretePadrinho(BaseModel):
     # Quando o convite deste dia saiu para o padrinho (o teste nao conta).
     # Preenchido = nao sai de novo pelo envio em lote.
     enviado_em: datetime | None = None
+    # Por onde o convite saiu: "botconversa" ou "manychat".
+    enviado_por: str | None = None
     # O erro da ultima tentativa, quando ela falhou e nenhuma deu certo.
     erro_envio: str | None = None
 
@@ -68,6 +72,8 @@ class DiaLembretes(BaseModel):
     padrinhos: list[LembretePadrinho]
     # O BotConversa esta configurado no servidor: o botao de envio funciona.
     disparo_ligado: bool = False
+    # Os canais configurados no servidor, na ordem em que a tela os oferece.
+    canais: list[str] = []
     # O envio em lote aos padrinhos de verdade. So na producao: no computador
     # de testes a base e uma copia com os telefones reais, e um clique ali
     # mandaria o convite a todo mundo. O teste para o proprio numero vale em
@@ -81,6 +87,8 @@ class PedidoEnvio(BaseModel):
     # Os padrinhos deste pedido. A tela manda em pedacos pequenos, para mostrar
     # o andamento e nao estourar o tempo de uma requisicao so.
     padrinho_ids: list[int]
+    # Por onde a leva sai. O ManyChat e o segundo numero, com cota propria.
+    canal: Literal["botconversa", "manychat"] = "botconversa"
 
 
 class FalhaEnvio(BaseModel):
@@ -104,3 +112,4 @@ class PedidoTeste(BaseModel):
     # O numero de quem testa. O convite vai para ELE, com o nome, o dia e os
     # cartoes deste padrinho; o padrinho nao recebe nada.
     telefone: str
+    canal: Literal["botconversa", "manychat"] = "botconversa"

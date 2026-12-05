@@ -55,13 +55,39 @@ from app.schemas.lembretes import (
 )
 from app.seguranca.contexto import ContextoAcesso
 from app.seguranca.dependencias import exige_permissao
-from app.servicos import arquivos, botconversa, convite, log, whatsapp
+from app.servicos import arquivos, botconversa, convite, log, manychat, whatsapp
 from app.servicos.apadrinhamento import CONFIRMADO
 
 router = APIRouter(prefix="/lembretes", tags=["lembretes"])
 
 BD = Annotated[Session, Depends(get_db)]
 Enviar = Annotated[ContextoAcesso, Depends(exige_permissao("enviar_cartoes"))]
+
+# Os canais do convite. O id do contato do ManyChat e gravado com prefixo
+# ("mc:123"): e assim que a tela sabe por onde cada convite saiu, sem coluna nova.
+CANAIS = {"botconversa": botconversa, "manychat": manychat}
+PREFIXO_MANYCHAT = "mc:"
+
+
+def _canais_ligados() -> list[str]:
+    return [nome for nome, modulo in CANAIS.items() if modulo.configurado()]
+
+
+def _canal(nome: str):
+    modulo = CANAIS[nome]
+    if not modulo.configurado():
+        rotulo = "ManyChat" if nome == "manychat" else "BotConversa"
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            f"O envio pelo {rotulo} nao esta configurado no servidor.",
+        )
+    return modulo
+
+
+def _disparar(nome: str, c: botconversa.Convite) -> str:
+    """Manda pelo canal e devolve o contato_id como fica gravado."""
+    contato_id = CANAIS[nome].enviar(c)
+    return f"{PREFIXO_MANYCHAT}{contato_id}" if nome == "manychat" else contato_id
 
 def _situacao(
     faltam: int, whatsapp_valido: bool, sinalizado: bool = False, a_conferir: int = 0,
@@ -126,9 +152,10 @@ def _cartoes(db: Session, edicao_id: int) -> dict[tuple[int, str], Cartao]:
     }
 
 
-def _envios(db: Session, edicao_id: int) -> tuple[dict, dict]:
-    """(enviado_em, ultimo_erro) por (padrinho, dia), sem contar os testes."""
+def _envios(db: Session, edicao_id: int) -> tuple[dict, dict, dict]:
+    """(enviado_em, ultimo_erro, canal) por (padrinho, dia), sem os testes."""
     enviados: dict[tuple[int, int], object] = {}
+    canais: dict[tuple[int, int], str] = {}
     erros: dict[tuple[int, int], str] = {}
     for e in db.scalars(
         select(EnvioLembrete)
@@ -138,16 +165,19 @@ def _envios(db: Session, edicao_id: int) -> tuple[dict, dict]:
     ).all():
         chave = (e.padrinho_id, e.dia_evento_id)
         if e.status == "enviado":
-            enviados.setdefault(chave, e.criado_em)
+            if chave not in enviados:
+                enviados[chave] = e.criado_em
+                manychat_ = (e.contato_id or "").startswith(PREFIXO_MANYCHAT)
+                canais[chave] = "manychat" if manychat_ else "botconversa"
         else:
             erros[chave] = e.erro or "Falhou."
-    return enviados, erros
+    return enviados, erros, canais
 
 
 def _montar(db: Session, edicao_id: int, padrinho_id: int | None = None) -> list[DiaLembretes]:
     apadrinhamentos = _apadrinhamentos(db, edicao_id, padrinho_id)
     cartoes = _cartoes(db, edicao_id)
-    enviados, erros = _envios(db, edicao_id)
+    enviados, erros, canais_envio = _envios(db, edicao_id)
 
     # dia -> padrinho -> [apadrinhamentos]
     grupos: dict[int | None, dict[int, list[Apadrinhamento]]] = defaultdict(
@@ -220,12 +250,14 @@ def _montar(db: Session, edicao_id: int, padrinho_id: int | None = None) -> list
                     mesmo_numero=mesmo_numero,
                     outros_dias=dias_do_padrinho[pid] - 1,
                     enviado_em=enviado_em,
+                    enviado_por=canais_envio.get((pid, dia_id)),
                     erro_envio=None if enviado_em else erros.get((pid, dia_id)),
                 )
             )
         return sorted(saida, key=lambda p: p.padrinho_nome.lower())
 
-    ligado = botconversa.configurado()
+    canais = _canais_ligados()
+    ligado = bool(canais)
     # Todo dia da edicao aparece, mesmo sem lembrete nenhum: uma aba que some
     # quando esta vazia faria a pessoa achar que o dia nao existe.
     resposta = [
@@ -235,6 +267,7 @@ def _montar(db: Session, edicao_id: int, padrinho_id: int | None = None) -> list
             descricao=d.descricao,
             padrinhos=lembretes(d.id, grupos.get(d.id, {})),
             disparo_ligado=ligado,
+            canais=canais,
             envio_em_lote=ligado and config.em_producao,
         )
         for d in dias
@@ -328,11 +361,7 @@ def enviar(pedido: PedidoEnvio, db: BD, ctx: Enviar):
     meio, quem ja recebeu continua marcado.
     """
     _exige_coordenacao(ctx, pedido.edicao_id)
-    if not botconversa.configurado():
-        raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE,
-            "O envio pelo BotConversa nao esta configurado no servidor.",
-        )
+    _canal(pedido.canal)
     if not config.em_producao:
         # A base daqui e uma copia da producao, com os telefones de verdade.
         raise HTTPException(
@@ -356,7 +385,7 @@ def enviar(pedido: PedidoEnvio, db: BD, ctx: Enviar):
             continue
         telefone = whatsapp.telefone_e164(p.whatsapp)
         try:
-            contato_id = botconversa.enviar(_convite(p.padrinho_nome, dia, pid, telefone))
+            contato_id = _disparar(pedido.canal, _convite(p.padrinho_nome, dia, pid, telefone))
         except botconversa.ErroBotConversa as e:
             _registrar(db, ctx, pid, dia.id, telefone, teste=False, erro=e.mensagem)
             db.commit()
@@ -371,7 +400,7 @@ def enviar(pedido: PedidoEnvio, db: BD, ctx: Enviar):
     if resultado.enviados:
         log.registrar(
             db, "lembrete_enviado", usuario_id=ctx.usuario.id, tabela="dias_evento",
-            registro_id=dia.id, detalhes={"padrinhos": resultado.enviados},
+            registro_id=dia.id, detalhes={"padrinhos": resultado.enviados, "canal": pedido.canal},
         )
         db.commit()
     return resultado
@@ -386,11 +415,7 @@ def testar(pedido: PedidoTeste, db: BD, ctx: Enviar):
     apadrinhamento na producao. Nao marca o padrinho como enviado.
     """
     _exige_coordenacao(ctx, pedido.edicao_id)
-    if not botconversa.configurado():
-        raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE,
-            "O envio pelo BotConversa nao esta configurado no servidor.",
-        )
+    _canal(pedido.canal)
     telefone = whatsapp.telefone_e164(pedido.telefone)
     if telefone is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Esse numero nao parece um WhatsApp.")
@@ -400,7 +425,7 @@ def testar(pedido: PedidoTeste, db: BD, ctx: Enviar):
             status.HTTP_422_UNPROCESSABLE_ENTITY, "Nenhum cartao deste padrinho subiu ainda."
         )
     try:
-        contato_id = botconversa.enviar(_convite(p.padrinho_nome, dia, p.padrinho_id, telefone))
+        contato_id = _disparar(pedido.canal, _convite(p.padrinho_nome, dia, p.padrinho_id, telefone))
     except botconversa.ErroBotConversa as e:
         _registrar(db, ctx, p.padrinho_id, dia.id, telefone, teste=True, erro=e.mensagem)
         db.commit()
