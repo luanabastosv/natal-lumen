@@ -155,6 +155,10 @@ class Config(BaseSettings):
     # no .env de quem testa, e desliga-se apagando a linha. Na producao nao
     # vale nunca — ver `checkin_liberado`.
     checkin_sempre_aberto: bool = False
+    # O checkout (a volta para casa) abre no dia do evento a partir desta hora,
+    # no fuso do evento. A administracao geral e o `checkin_sempre_aberto`
+    # passam por cima, como no check-in.
+    checkout_abre_as: str = "15:30"
 
     # --- Publicacao ---
     ambiente: str = "desenvolvimento"

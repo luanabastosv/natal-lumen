@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { ChevronDireita } from "../core/icones.jsx";
 import { useSessao } from "../../contexts/useSessao.js";
 import { menuVisivel } from "./menu.js";
+import { checkoutAberto } from "../../services/logistica.js";
 
 function Destino({ item, aoNavegar, recolhida, sub = false }) {
   const rotulo = sub ? (item.rotuloMenu ?? item.rotulo) : item.rotulo;
@@ -72,9 +73,43 @@ function Grupo({ grupo, aoNavegar, recolhida }) {
   );
 }
 
+/** Se o checkout ja abriu, para o item aparecer no menu. Pergunta ao backend
+ *  (que sabe os dias do evento e a hora) e, enquanto estiver fechado, de novo
+ *  a cada 5 minutos: o menu fica aberto o dia todo e o item tem de surgir
+ *  sozinho na hora. A administracao geral ve o item sempre e nao pergunta. */
+function useCheckoutAberto(edicaoAtiva, perguntar) {
+  const [aberto, definirAberto] = useState(false);
+  useEffect(() => {
+    if (!perguntar || !edicaoAtiva) return;
+    let vivo = true;
+    let espera;
+    function conferir() {
+      checkoutAberto(edicaoAtiva)
+        .then((s) => {
+          if (!vivo) return;
+          definirAberto(s.aberto);
+          if (!s.aberto) espera = setTimeout(conferir, 5 * 60 * 1000);
+        })
+        .catch(() => {
+          if (vivo) espera = setTimeout(conferir, 5 * 60 * 1000);
+        });
+    }
+    conferir();
+    return () => {
+      vivo = false;
+      clearTimeout(espera);
+    };
+  }, [edicaoAtiva, perguntar]);
+  return aberto;
+}
+
 export default function MenuLateral({ aoNavegar, recolhida = false }) {
-  const { pode, usuario, vinculoAtivo } = useSessao();
-  const entradas = menuVisivel(pode, { usuario, vinculoAtivo });
+  const { pode, usuario, vinculoAtivo, edicaoAtiva } = useSessao();
+  const checkout = useCheckoutAberto(
+    edicaoAtiva,
+    pode("fazer_checkin") && !usuario?.admin_geral,
+  );
+  const entradas = menuVisivel(pode, { usuario, vinculoAtivo, checkoutAberto: checkout });
 
   return (
     <nav className="menu" aria-label="Menu principal">

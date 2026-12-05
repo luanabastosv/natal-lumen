@@ -24,6 +24,7 @@ import { listarCuidados } from "../services/cuidados.js";
 import { buscarPainelMonitoria } from "../services/monitoria.js";
 import { buscarProgramacao } from "../services/programacao.js";
 import NucleosDoEvento from "../components/dados/NucleosDoEvento.jsx";
+import DiaDoEvento from "../components/dados/DiaDoEvento.jsx";
 import { eCoordenacaoGeral } from "../components/layout/menu.js";
 import { rotuloDia } from "../utils/dinheiro.js";
 
@@ -509,6 +510,11 @@ export default function Painel() {
         />
       ) : (
         <>
+          {/* O dia do evento no topo: check-in e check-out. Para quem faz
+              check-in (coordenacao e monitoria); o monitor ve a turma dele.
+              Some sozinho enquanto ninguem foi marcado. */}
+          {pode("fazer_checkin") && edicaoAtiva && <DiaDoEvento edicaoId={edicaoAtiva} />}
+
           {podeVerNumeros && carregando && <Carregando tela>Somando os números...</Carregando>}
 
           {podeVerNumeros && r && (

@@ -53,3 +53,23 @@ export const listaDoCheckin = (edicaoId) =>
   comFiltros("/checkin/lista", { edicao_id: edicaoId });
 
 export const urlDoQrCode = (criancaId) => `${API_URL}/checkin/qrcode/${criancaId}`;
+
+/** Se o checkout (a volta para casa) ja abriu: dia do evento, a partir da hora. */
+export const checkoutAberto = (edicaoId) =>
+  comFiltros("/checkout/aberto", { edicao_id: edicaoId });
+
+/** As criancas que fizeram check-in, para conferir a saida. */
+export const listaDoCheckout = (edicaoId) =>
+  comFiltros("/checkout/lista", { edicao_id: edicaoId });
+
+/** Marca que a crianca foi para casa. Devolve a linha da lista. */
+export const fazerCheckout = (criancaId, edicaoId) =>
+  api.post("/checkout", { crianca_id: criancaId, edicao_id: edicaoId });
+
+/** Tira a saida marcada por engano. */
+export const desfazerCheckout = (criancaId, edicaoId) =>
+  api.post("/checkout/desfazer", { crianca_id: criancaId, edicao_id: edicaoId });
+
+/** Os numeros do dia do evento para o painel: check-in, faltas e saidas. */
+export const resumoDoDia = (edicaoId) =>
+  comFiltros("/checkin/resumo", { edicao_id: edicaoId });

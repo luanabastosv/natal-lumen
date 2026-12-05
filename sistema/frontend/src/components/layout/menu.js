@@ -2,6 +2,7 @@ import {
   Configuracoes,
   MenuCartoes,
   MenuCheckin,
+  MenuCheckout,
   MenuCriancas,
   MenuCuidados,
   MenuFinanceiro,
@@ -56,6 +57,16 @@ export const ITENS_MENU = [
     Icone: MenuFinanceiro,
   },
   { para: "/checkin", rotulo: "Check-in", permissao: "fazer_checkin", Icone: MenuCheckin },
+  // A volta para casa. So aparece no menu quando o checkout abre (dia do
+  // evento, a partir da hora configurada no backend); antes disso nao ha o que
+  // conferir. A administracao geral ve sempre. A rota existe o tempo todo.
+  {
+    para: "/checkout",
+    rotulo: "Check-out",
+    permissao: "fazer_checkin",
+    soComCheckoutAberto: true,
+    Icone: MenuCheckout,
+  },
   // So a coordenacao geral do evento e a administracao geral: e dado de
   // saude de crianca, junto numa lista so. Pelo PERFIL, e nao por permissao —
   // a coordenacao da captacao tem quase as mesmas. O backend confere de novo.
@@ -106,7 +117,7 @@ export const ESTRUTURA_MENU = [
   {
     grupo: "Crianças",
     Icone: MenuCriancas,
-    itens: ["/criancas", "/cartoes", "/checkin", "/cuidados"],
+    itens: ["/criancas", "/cartoes", "/checkin", "/checkout", "/cuidados"],
   },
   { para: "/padrinhos" },
   { para: "/kits" },
@@ -138,6 +149,9 @@ export function eCoordenacaoGeral(usuario, vinculoAtivo) {
 }
 
 export function alcanca(item, pode, sessao = {}) {
+  if (item.soComCheckoutAberto && !sessao.usuario?.admin_geral && !sessao.checkoutAberto) {
+    return false;
+  }
   if (item.apenasAdmin) return Boolean(sessao.usuario?.admin_geral);
   if (item.soCoordenacaoGeral) return eCoordenacaoGeral(sessao.usuario, sessao.vinculoAtivo);
   if (item.permissoes) return item.permissoes.some((p) => pode(p));

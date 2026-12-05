@@ -5338,6 +5338,31 @@ button.celula:hover {
   font-size: var(--size-body-sm);
 }
 
+/* Largura fixa das colunas: sem isso a tabela se reorganizava pelo conteudo,
+   e ao trocar a aba da instituicao a coluna do nome mudava de lugar (um
+   codigo mais comprido empurrava tudo). Codigo e botoes tem largura certa,
+   e o nome fica com o resto, sempre no mesmo canto. */
+.checkin-lista {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.checkin-lista th.checkin-lista__coluna-codigo {
+  width: 96px;
+}
+
+.checkin-lista th.checkin-lista__coluna-acao {
+  width: 276px;
+}
+
+.checkin-lista--saida th.checkin-lista__coluna-acao {
+  width: 200px;
+}
+
+.checkin-lista td:nth-child(2) {
+  overflow-wrap: anywhere;
+}
+
 .checkin-lista td {
   vertical-align: middle;
 }
@@ -5452,7 +5477,15 @@ button.checkin-lista__botao:not(:disabled):active {
    para nao roubar largura do nome. */
 @media (max-width: 720px) {
   .checkin-lista th.checkin-lista__coluna-acao {
-    width: 148px;
+    width: 160px;
+  }
+
+  .checkin-lista--saida th.checkin-lista__coluna-acao {
+    width: 112px;
+  }
+
+  .checkin-lista th.checkin-lista__coluna-codigo {
+    width: 64px;
   }
 
   .checkin-lista__topo .campo {
@@ -5486,6 +5519,13 @@ button.checkin-lista__botao:not(:disabled):active {
   /* Ja marcado: o mesmo quadrado, cheio; a hora no lugar da palavra. */
   .checkin-lista__feito .checkin-lista__botao {
     width: 68px;
+  }
+
+  /* O check-out tem um botao so, com rotulo mais longo ("Foi para casa"):
+     cabe mais largo, ja que nao divide a coluna com o "Faltou". */
+  .checkin-lista__botao--largo,
+  .checkin-lista__feito .checkin-lista__botao--largo {
+    width: 96px;
   }
 
   .checkin-lista td:first-child {
@@ -9384,5 +9424,195 @@ button.checkin-lista__botao:not(:disabled):active {
   .confete__peca {
     top: auto;
     transform: rotate(var(--giro));
+  }
+}
+
+/* ---------- O dia do evento no painel ----------
+   Duas estradas: o onibus anda ate a estrela (check-in) e ate a casinha
+   (check-out) na proporcao feita. Pouco texto: o rotulo, o numero e a pista. */
+.dia-evento {
+  display: grid;
+  gap: var(--space-5);
+  margin-bottom: var(--space-6);
+  padding: var(--space-5) var(--space-6) var(--space-6);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+}
+
+.dia-evento__cabeca {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.dia-evento__titulo {
+  margin: 0;
+  font-size: var(--size-h3);
+  font-weight: 800;
+  color: var(--text-on-light-primary);
+}
+
+.dia-evento__faltas {
+  font-size: var(--size-small);
+  color: var(--text-on-light-muted);
+}
+
+.estrada__topo {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: var(--space-3);
+}
+
+.estrada__rotulo {
+  font-size: var(--size-label);
+  font-weight: var(--weight-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-on-light-secondary);
+}
+
+.estrada__numero {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.estrada__de {
+  font-size: var(--size-body-sm);
+  font-weight: 700;
+  color: var(--text-on-light-muted);
+}
+
+/* A pista: tracejada no que falta, cheia no que ja foi. A folga a direita e
+   o lugar do destino; o onibus anda dentro dela. */
+.estrada__pista {
+  position: relative;
+  height: 28px;
+  margin-right: 34px;
+}
+
+.estrada__pista::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 3px dashed var(--border-default);
+  transform: translateY(-50%);
+}
+
+.estrada__feito {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--color-primary);
+  transform: translateY(-50%);
+  transition: width 600ms var(--ease-out);
+}
+
+.estrada__onibus {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--color-primary);
+  border-radius: 50%;
+  background: var(--white);
+  color: var(--color-primary);
+  transform: translate(-50%, -50%);
+  transition: left 600ms var(--ease-out);
+}
+
+.estrada__destino {
+  position: absolute;
+  right: -34px;
+  top: 50%;
+  color: var(--text-on-light-muted);
+  line-height: 0;
+  transform: translateY(-50%);
+}
+
+/* Chegou: todas as criancas fizeram aquela etapa. O onibus some dentro do
+   destino, que ganha a cor. */
+.estrada--chegou .estrada__onibus {
+  opacity: 0;
+}
+
+.estrada--chegou .estrada__destino {
+  color: var(--color-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .estrada__feito,
+  .estrada__onibus {
+    transition: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .dia-evento {
+    padding: var(--space-4);
+  }
+
+  .estrada__numero {
+    font-size: 24px;
+  }
+}
+
+/* ---------- Check-in e check-out: a trava da coordenacao ----------
+   Quem ve a edicao inteira abre a lista com os botoes travados: quem marca e
+   o monitor. A faixa diz isso e tem o "Editar". Sem cor de destaque nem
+   faixa lateral: borda neutra e o cadeado. */
+.checkin-trava {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-card-alt);
+}
+
+.checkin-trava__icone {
+  flex: none;
+  color: var(--color-primary);
+  line-height: 0;
+}
+
+.checkin-trava__texto {
+  flex: 1;
+  margin: 0;
+  font-size: var(--size-body-sm);
+  line-height: 1.4;
+}
+
+.checkin-trava--aberta {
+  background: var(--surface-card);
+}
+
+/* Travados: os botoes continuam la, apagados, para a coordenacao ver o
+   estado de cada crianca sem tocar sem querer. */
+.checkin-lista--travada .checkin-lista__botao:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+@media (max-width: 720px) {
+  .checkin-trava {
+    flex-wrap: wrap;
+  }
+
+  .checkin-trava__texto {
+    flex-basis: calc(100% - 30px);
   }
 }

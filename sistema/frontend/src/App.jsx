@@ -10,6 +10,7 @@ import Login from "./pages/Login.jsx";
 import NaoEncontrada from "./pages/NaoEncontrada.jsx";
 import Cartoes from "./pages/Cartoes.jsx";
 import Checkin from "./pages/Checkin.jsx";
+import Checkout from "./pages/Checkout.jsx";
 import Apadrinhar from "./pages/Apadrinhar.jsx";
 import ApadrinharEmLote from "./pages/ApadrinharEmLote.jsx";
 import EnvioCartoes from "./pages/EnvioCartoes.jsx";
@@ -36,6 +37,7 @@ const PRONTAS = {
   "/kits": <Kits />,
   "/financeiro": <Financeiro />,
   "/checkin": <Checkin />,
+  "/checkout": <Checkout />,
   "/cuidados": <Cuidados />,
   "/padrinhos": <Padrinhos />,
   "/usuarios": <Usuarios />,

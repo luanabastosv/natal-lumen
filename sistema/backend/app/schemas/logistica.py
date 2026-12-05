@@ -154,9 +154,49 @@ class CheckinLinha(BaseModel):
     # Os cuidados que a autorizacao avisa, numa frase (nulo = nada). O monitor
     # e quem recebe a crianca no dia: e para ele que o aviso mais importa.
     cuidados: str | None = None
-    # Quem desistiu continua na lista, riscado, como nas outras telas: some-la
-    # faria a conta do monitor nao bater com a lista de papel.
+    # A lista nao traz mais quem desistiu (desde 05/12/2026: quem nao vem nao
+    # tem presenca a conferir). O campo fica, sempre nulo, para a tela antiga.
     desistiu_em: datetime | None
+
+
+class CheckoutAberto(BaseModel):
+    """Se o checkout (a volta para casa) ja abriu."""
+
+    aberto: bool
+    hoje: date
+    # A hora em que abre no dia do evento, "15:30".
+    abre_as: str
+    dias: list[DiaCheckin]
+    # Aberto so porque e a administracao geral (ou o .env de teste).
+    fora_do_horario: bool = False
+
+
+class CheckoutLinha(BaseModel):
+    """Uma crianca na lista do checkout: so quem fez check-in."""
+
+    crianca_id: int
+    codigo: str
+    nome: str
+    instituicao_id: int
+    instituicao: str
+    checkin_em: datetime | None
+    # Foi para casa. Nulo = ainda nao conferida na saida.
+    saida_em: datetime | None = None
+
+
+class ResumoDoDia(BaseModel):
+    """Os numeros do dia do evento para o painel: quantas fizeram check-in
+    (a caminho do evento, o check-in e feito no onibus), quantas faltaram e
+    quantas ja foram para casa. No alcance de quem pergunta."""
+
+    criancas: int
+    checkin: int
+    faltas: int
+    saidas: int
+    # O dia contado: o de hoje, ou (fora dos dias) o do ultimo check-in.
+    dia_data: date | None = None
+    dia_descricao: str | None = None
+    hoje: bool = False
 
 
 class CheckinOut(BaseModel):

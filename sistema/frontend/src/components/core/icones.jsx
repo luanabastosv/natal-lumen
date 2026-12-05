@@ -317,6 +317,39 @@ export function MenuCheckin({ t }) {
   );
 }
 
+/** Check-out: a casinha, a volta para casa. */
+export function MenuCheckout({ t }) {
+  return (
+    <Svg t={t}>
+      <path d="M4 11 12 4l8 7" />
+      <path d="M6 9.5V20h12V9.5" />
+      <path d="M10 20v-5h4v5" />
+    </Svg>
+  );
+}
+
+/** Cadeado: os botoes travados do check-in para a coordenacao. */
+export function Cadeado({ t, aberto = false }) {
+  return (
+    <Svg t={t}>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d={aberto ? "M8 11V7a4 4 0 0 1 7.5-2" : "M8 11V7a4 4 0 0 1 8 0v4"} />
+    </Svg>
+  );
+}
+
+/** Onibus: o check-in e feito a caminho do evento. */
+export function Onibus({ t }) {
+  return (
+    <Svg t={t}>
+      <rect x="4" y="4" width="16" height="13" rx="2" />
+      <path d="M4 11h16M9 4v7M15 4v7" />
+      <circle cx="8" cy="19" r="1.5" />
+      <circle cx="16" cy="19" r="1.5" />
+    </Svg>
+  );
+}
+
 /** Usuarios: o cracha de quem trabalha no sistema. */
 export function MenuUsuarios({ t }) {
   return (

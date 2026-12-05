@@ -12,8 +12,10 @@ import {
 } from "../services/logistica.js";
 import { Visto, Xis } from "../components/core/icones.jsx";
 import Estrelinhas from "../components/feedback/Estrelinhas.jsx";
+import AbasInstituicoes from "../components/dados/AbasInstituicoes.jsx";
+import TravaDaCoordenacao from "../components/dados/TravaDaCoordenacao.jsx";
+import { TODAS, linhasDaAba } from "../components/dados/filtroDaAba.js";
 import { formatarData } from "../utils/dinheiro.js";
-import EtiquetaDesistente from "../components/core/EtiquetaDesistente.jsx";
 
 export default function Checkin() {
   const { usuario, vinculoAtivo, edicaoAtiva } = useSessao();
@@ -98,6 +100,11 @@ function CheckinPorLista({ comBusca = false }) {
   const [linhas, definirLinhas] = useState(null);
   const [erro, definirErro] = useState("");
   const [busca, definirBusca] = useState("");
+  // A aba da instituicao: so existe quando a lista tem mais de uma.
+  const [aba, definirAba] = useState(TODAS);
+  // A coordenacao (quem ve a edicao inteira) abre com os botoes travados:
+  // quem marca e o monitor. "Editar" destrava. Ver TravaDaCoordenacao.
+  const [travado, definirTravado] = useState(comBusca);
   // Por crianca, e nao um so para a tela: no onibus o monitor toca a fila
   // inteira sem esperar a resposta de cada um, e a rede ali e lenta.
   const [enviando, definirEnviando] = useState(() => new Set());
@@ -190,13 +197,15 @@ function CheckinPorLista({ comBusca = false }) {
     [linhas],
   );
 
+  const daAba = useMemo(() => linhasDaAba(linhas ?? [], aba), [linhas, aba]);
+
   const visiveis = useMemo(() => {
     const termo = busca.trim().toLowerCase();
-    if (!termo) return linhas ?? [];
-    return (linhas ?? []).filter(
+    if (!termo) return daAba;
+    return daAba.filter(
       (l) => l.nome.toLowerCase().includes(termo) || l.codigo.toLowerCase().includes(termo),
     );
-  }, [linhas, busca]);
+  }, [daAba, busca]);
 
   if (vinculoAtivo?.instituicoes?.length === 0) {
     return (
@@ -210,17 +219,30 @@ function CheckinPorLista({ comBusca = false }) {
     return erro ? <Mensagem tipo="erro">{erro}</Mensagem> : <Estrelinhas />;
   }
 
-  const confirmadas = linhas.filter((l) => l.checkin_em).length;
-  const faltas = linhas.filter((l) => l.falta_em).length;
+  // A conta acompanha a aba: na aba de uma instituicao, so as dela.
+  const confirmadas = daAba.filter((l) => l.checkin_em).length;
+  const faltas = daAba.filter((l) => l.falta_em).length;
 
   return (
     <>
       <Mensagem tipo="erro">{erro}</Mensagem>
 
+      {comBusca && (
+        <TravaDaCoordenacao travado={travado} definirTravado={definirTravado} oQue="check-in" />
+      )}
+
+      <AbasInstituicoes
+        linhas={linhas}
+        aba={aba}
+        definirAba={definirAba}
+        contar={(ls) => `${ls.filter((l) => l.checkin_em).length} de ${ls.length} presentes`}
+        reiniciarEm={edicaoAtiva}
+      />
+
       <div className="checkin-lista__topo">
         <p className="checkin-lista__contagem">
           <strong>{confirmadas}</strong> {confirmadas === 1 ? "presente" : "presentes"} ·{" "}
-          <strong>{faltas}</strong> {faltas === 1 ? "falta" : "faltas"} · de {linhas.length}
+          <strong>{faltas}</strong> {faltas === 1 ? "falta" : "faltas"} · de {daAba.length}
         </p>
         {comBusca && (
           <Entrada
@@ -234,10 +256,10 @@ function CheckinPorLista({ comBusca = false }) {
       </div>
 
       <div className="tabela-rolagem">
-        <table className="tabela checkin-lista">
+        <table className={`tabela checkin-lista ${travado ? "checkin-lista--travada" : ""}`.trim()}>
           <thead>
             <tr>
-              <th>Código</th>
+              <th className="checkin-lista__coluna-codigo">Código</th>
               <th>Nome</th>
               <th className="checkin-lista__coluna-acao">Presença</th>
             </tr>
@@ -246,27 +268,22 @@ function CheckinPorLista({ comBusca = false }) {
             {visiveis.map((l) => {
               const ocupado = enviando.has(l.crianca_id);
               return (
-                <tr
-                  key={l.crianca_id}
-                  className={l.desistiu_em ? "tabela__linha--desistiu" : undefined}
-                >
+                <tr key={l.crianca_id}>
                   <td>{l.codigo}</td>
                   <td>
                     {l.nome}
                     {/* Os cuidados (necessidade especial, alergia) nao
                         aparecem aqui de proposito: o check-in so precisa do
                         nome e dos dois botoes. */}
-                    {variasInstituicoes && (
+                    {variasInstituicoes && aba === TODAS && (
                       <span className="campo__dica">{l.instituicao}</span>
                     )}
-                    {l.desistiu_em && <EtiquetaDesistente className="etiqueta--ao-lado" />}
                     {errosLinha[l.crianca_id] && (
                       <span className="campo__erro">{errosLinha[l.crianca_id]}</span>
                     )}
                   </td>
-                  {/* `tabela__marcar` deixa o botao fora do risco de quem
-                      desistiu: o check-in nunca e recusado. */}
-                  <td className="tabela__marcar checkin-lista__coluna-acao">
+                  {/* Quem desistiu nao vem na lista (o backend ja tira). */}
+                  <td className="checkin-lista__coluna-acao">
                     {l.checkin_em || l.falta_em ? (
                       <span className="checkin-lista__feito">
                         {l.checkin_em ? (
@@ -291,15 +308,17 @@ function CheckinPorLista({ comBusca = false }) {
                         {/* Pequeno e embaixo, e nao no lugar do botao:
                             desfazer e o gesto raro, e nao pode estar onde o
                             dedo bate para marcar. */}
-                        <button
-                          type="button"
-                          className="checkin-lista__desfazer"
-                          disabled={ocupado}
-                          onClick={() => trocar(l, desfazerCheckin)}
-                          aria-label={`Desfazer a marcação de ${l.nome}`}
-                        >
-                          {ocupado ? "..." : "desfazer"}
-                        </button>
+                        {!travado && (
+                          <button
+                            type="button"
+                            className="checkin-lista__desfazer"
+                            disabled={ocupado}
+                            onClick={() => trocar(l, desfazerCheckin)}
+                            aria-label={`Desfazer a marcação de ${l.nome}`}
+                          >
+                            {ocupado ? "..." : "desfazer"}
+                          </button>
+                        )}
                       </span>
                     ) : (
                       /* Duas respostas, lado a lado: o monitor fecha a turma
@@ -311,7 +330,7 @@ function CheckinPorLista({ comBusca = false }) {
                           className="checkin-lista__botao"
                           aria-label={`${l.nome} presente`}
                           aria-busy={ocupado || undefined}
-                          disabled={ocupado || !edicaoAtiva}
+                          disabled={ocupado || !edicaoAtiva || travado}
                           onClick={() => confirmar(l)}
                         >
                           {ocupado ? (
@@ -327,7 +346,7 @@ function CheckinPorLista({ comBusca = false }) {
                           type="button"
                           className="checkin-lista__botao checkin-lista__botao--falta"
                           aria-label={`${l.nome} faltou`}
-                          disabled={ocupado || !edicaoAtiva}
+                          disabled={ocupado || !edicaoAtiva || travado}
                           onClick={() => trocar(l, marcarFalta)}
                         >
                           <Xis t={18} />

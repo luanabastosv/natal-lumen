@@ -6,13 +6,13 @@ routers/financeiro.py, ao lado dos recebimentos da edicao.
 
 import io
 from collections import defaultdict
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from typing import Annotated
 
 import qrcode
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, joinedload
 
@@ -35,6 +35,9 @@ from app.schemas.logistica import (
     CheckinIn,
     CheckinLinha,
     CheckinOut,
+    CheckoutAberto,
+    CheckoutLinha,
+    ResumoDoDia,
     DiaCheckin,
     InstituicaoKits,
     KitConferir,
@@ -596,6 +599,27 @@ def _dias_da_edicao(db: Session, edicao_id: int) -> list[DiaEvento]:
     )
 
 
+def _dia_de_hoje(db: Session, edicao_id: int) -> DiaEvento | None:
+    """O dia do evento que e hoje, se for. Cada crianca vai a um dia so: no
+    sabado o check-in e o check-out sao das criancas de sabado, e no domingo
+    a conta comeca de novo com as de domingo."""
+    hoje = _hoje()
+    return next((d for d in _dias_da_edicao(db, edicao_id) if d.data == hoje), None)
+
+
+def _do_dia(db: Session, edicao_id: int):
+    """O filtro das listas do dia: so as criancas do dia de hoje. Fora dos
+    dias (a administracao geral testando) nao ha dia, e vem a lista toda."""
+    dia = _dia_de_hoje(db, edicao_id)
+    return _no_dia(dia.id) if dia is not None else True
+
+
+def _no_dia(dia_id: int):
+    """As criancas daquele dia. A que ficou sem dia na lista da instituicao
+    entra em todos: sumir com ela seria pior do que ve-la a mais."""
+    return or_(Crianca.dia_evento_id == dia_id, Crianca.dia_evento_id.is_(None))
+
+
 def _exige_dia_do_evento(db: Session, edicao_id: int, ctx: ContextoAcesso) -> None:
     """Recusa o check-in fora dos dias do evento da edicao.
 
@@ -682,7 +706,13 @@ def lista_do_checkin(db: BD, ctx: Checkin, edicao_id: int):
     criancas = db.scalars(
         select(Crianca)
         .join(Instituicao, Instituicao.id == Crianca.instituicao_id)
-        .where(Crianca.edicao_id == edicao_id, ctx.filtro_criancas("fazer_checkin"))
+        .where(
+            Crianca.edicao_id == edicao_id,
+            # Quem desistiu nao vai ao evento: nao ha presenca a conferir.
+            Crianca.desistiu_em.is_(None),
+            _do_dia(db, edicao_id),
+            ctx.filtro_criancas("fazer_checkin"),
+        )
         .options(joinedload(Crianca.instituicao))
         .order_by(Instituicao.nome, Crianca.codigo)
     ).all()
@@ -708,6 +738,8 @@ def marcar_falta(dados: CheckinDesfazer, db: BD, ctx: Checkin):
         crianca.falta_por = ctx.usuario.id
         crianca.checkin_em = None
         crianca.checkin_por = None
+        crianca.saida_em = None
+        crianca.saida_por = None
         registrar(
             db, "checkin_falta", usuario_id=ctx.usuario.id,
             tabela="criancas", registro_id=crianca.id,
@@ -744,6 +776,8 @@ def desfazer_checkin(dados: CheckinDesfazer, db: BD, ctx: Checkin):
         crianca.checkin_por = None
         crianca.falta_em = None
         crianca.falta_por = None
+        crianca.saida_em = None
+        crianca.saida_por = None
         db.commit()
 
     return _linha_checkin(crianca, _cuidados(db, [crianca.id]).get(crianca.id))
@@ -841,6 +875,164 @@ def fazer_checkin(dados: CheckinIn, db: BD, ctx: Checkin):
         checkin_em=crianca.checkin_em,
         kit_status=kit_status if ve_kit else None,
         avisos=avisos,
+    )
+
+
+# ---------------------------------------------------------------- checkout
+# A volta para casa: a monitoria confere que cada crianca que fez check-in
+# esta saindo. Um botao so, porque toda crianca que chegou tem de voltar.
+# Mesma permissao e mesmo alcance do check-in.
+
+
+def _abre_checkout() -> time:
+    hora, minuto = config.checkout_abre_as.split(":")
+    return time(int(hora), int(minuto))
+
+
+def _checkout_aberto(db: Session, edicao_id: int, ctx: ContextoAcesso) -> tuple[bool, bool, list]:
+    """(aberto, fora_do_horario, dias): aberto no dia do evento a partir da
+    hora do checkout. A administracao geral e o check-in liberado do .env
+    passam em qualquer hora — e quem testa a tela antes."""
+    agora = datetime.now(FUSO)
+    dias = _dias_da_edicao(db, edicao_id)
+    no_horario = any(d.data == agora.date() for d in dias) and agora.time() >= _abre_checkout()
+    liberado = ctx.admin_geral or config.checkin_liberado
+    return no_horario or liberado, liberado and not no_horario, dias
+
+
+def _exige_checkout_aberto(db: Session, edicao_id: int, ctx: ContextoAcesso) -> None:
+    if not _checkout_aberto(db, edicao_id, ctx)[0]:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            f"O checkout so abre no dia do evento, a partir das {config.checkout_abre_as}.",
+        )
+
+
+def _linha_checkout(c: Crianca) -> CheckoutLinha:
+    return CheckoutLinha(
+        crianca_id=c.id,
+        codigo=c.codigo,
+        nome=c.nome,
+        instituicao_id=c.instituicao_id,
+        instituicao=c.instituicao.nome,
+        checkin_em=c.checkin_em,
+        saida_em=c.saida_em,
+    )
+
+
+@router.get("/checkout/aberto", response_model=CheckoutAberto)
+def checkout_aberto(db: BD, ctx: Checkin, edicao_id: int):
+    """Se o checkout ja abriu. A tela e o menu perguntam antes de mostrar."""
+    if not ctx.alcanca_edicao(edicao_id, "fazer_checkin"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Edicao nao encontrada.")
+    aberto, fora, dias = _checkout_aberto(db, edicao_id, ctx)
+    return CheckoutAberto(
+        aberto=aberto,
+        hoje=_hoje(),
+        abre_as=config.checkout_abre_as,
+        dias=[DiaCheckin(data=d.data, descricao=d.descricao) for d in dias],
+        fora_do_horario=fora,
+    )
+
+
+@router.get("/checkout/lista", response_model=list[CheckoutLinha])
+def lista_do_checkout(db: BD, ctx: Checkin, edicao_id: int):
+    """As criancas que fizeram check-in, para conferir a saida uma a uma.
+    Quem faltou ou nao foi marcado nao entra: nao esta no evento."""
+    _exige_checkout_aberto(db, edicao_id, ctx)
+    criancas = db.scalars(
+        select(Crianca)
+        .join(Instituicao, Instituicao.id == Crianca.instituicao_id)
+        .where(
+            Crianca.edicao_id == edicao_id,
+            Crianca.checkin_em.is_not(None),
+            Crianca.desistiu_em.is_(None),
+            _do_dia(db, edicao_id),
+            ctx.filtro_criancas("fazer_checkin"),
+        )
+        .options(joinedload(Crianca.instituicao))
+        .order_by(Instituicao.nome, Crianca.codigo)
+    ).all()
+    return [_linha_checkout(c) for c in criancas]
+
+
+@router.post("/checkout", response_model=CheckoutLinha)
+def fazer_checkout(dados: CheckinDesfazer, db: BD, ctx: Checkin):
+    """Marca que a crianca esta indo para casa. So para quem fez check-in."""
+    _exige_checkout_aberto(db, dados.edicao_id, ctx)
+    crianca = _crianca_do_checkin(db, ctx, dados.crianca_id, dados.edicao_id)
+    if crianca.checkin_em is None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Esta crianca nao fez check-in: nao ha saida para conferir.",
+        )
+    if crianca.saida_em is None:
+        crianca.saida_em = datetime.now(UTC)
+        crianca.saida_por = ctx.usuario.id
+        registrar(
+            db, "checkout", usuario_id=ctx.usuario.id,
+            tabela="criancas", registro_id=crianca.id,
+        )
+        db.commit()
+    return _linha_checkout(crianca)
+
+
+@router.post("/checkout/desfazer", response_model=CheckoutLinha)
+def desfazer_checkout(dados: CheckinDesfazer, db: BD, ctx: Checkin):
+    """Tira a saida marcada por engano. Fica no log a hora que estava gravada."""
+    _exige_checkout_aberto(db, dados.edicao_id, ctx)
+    crianca = _crianca_do_checkin(db, ctx, dados.crianca_id, dados.edicao_id)
+    if crianca.saida_em is not None:
+        registrar(
+            db, "checkout_desfeito", usuario_id=ctx.usuario.id,
+            tabela="criancas", registro_id=crianca.id,
+            detalhes={"saida_em": crianca.saida_em.isoformat()},
+        )
+        crianca.saida_em = None
+        crianca.saida_por = None
+        db.commit()
+    return _linha_checkout(crianca)
+
+
+@router.get("/checkin/resumo", response_model=ResumoDoDia)
+def resumo_do_dia(db: BD, ctx: Checkin, edicao_id: int):
+    """Os numeros do check-in e do check-out do dia, para o painel.
+
+    Por dia: no sabado, as criancas de sabado; no domingo zera e conta as de
+    domingo. Fora dos dias do evento vale o dia do ultimo check-in marcado (e
+    o que a administracao geral ve testando), e sem nenhum, nada. O monitor
+    ve os da turma dele. Sem as desistentes, como nas listas."""
+    if not ctx.alcanca_edicao(edicao_id, "fazer_checkin"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Edicao nao encontrada.")
+    alcance = (
+        (Crianca.edicao_id == edicao_id)
+        & Crianca.desistiu_em.is_(None)
+        & ctx.filtro_criancas("fazer_checkin")
+    )
+    dia = _dia_de_hoje(db, edicao_id)
+    if dia is None:
+        ultimo = db.scalar(
+            select(Crianca.dia_evento_id)
+            .where(alcance, Crianca.checkin_em.is_not(None))
+            .order_by(Crianca.checkin_em.desc())
+            .limit(1)
+        )
+        dia = db.get(DiaEvento, ultimo) if ultimo else None
+    if dia is None:
+        return ResumoDoDia(criancas=0, checkin=0, faltas=0, saidas=0)
+
+    linha = db.execute(
+        select(
+            func.count(),
+            func.count(Crianca.checkin_em),
+            func.count(Crianca.falta_em),
+            func.count(Crianca.saida_em),
+        ).where(alcance, _no_dia(dia.id))
+    ).one()
+    return ResumoDoDia(
+        criancas=linha[0], checkin=linha[1], faltas=linha[2], saidas=linha[3],
+        dia_data=dia.data, dia_descricao=dia.descricao,
+        hoje=dia.data == _hoje(),
     )
 
 

@@ -664,8 +664,8 @@ def main() -> None:
         r = cm.get("/checkin/lista", params={"edicao_id": edicao.id})
         verifica("o monitor recebe a lista", r.status_code == 200, r.text[:130])
         lista = r.json() if r.status_code == 200 else []
-        verifica("so com as criancas da instituicao dele",
-                 [l["codigo"] for l in lista] == ["001", "002", "003"], str([l["codigo"] for l in lista]))
+        verifica("so com as criancas da instituicao dele, e do dia de hoje",
+                 [l["codigo"] for l in lista] == ["001", "003"], str([l["codigo"] for l in lista]))
         ana_na_lista = next((l for l in lista if l["codigo"] == "001"), {})
         verifica("quem ja fez check-in vem marcado", ana_na_lista.get("checkin_em") is not None)
         verifica("e a linha nao fala de kit nem de padrinho",
@@ -675,7 +675,7 @@ def main() -> None:
         verifica("o monitor NAO confirma crianca de outra escola", r.status_code == 404, str(r.status_code))
 
         r = cc.get("/checkin/lista", params={"edicao_id": edicao.id})
-        verifica("a coordenacao alcanca a edicao inteira", len(r.json()) == 4, str(len(r.json())))
+        verifica("a coordenacao alcanca a edicao inteira (do dia)", len(r.json()) == 3, str(len(r.json())))
 
         r = ck.get("/checkin/lista", params={"edicao_id": edicao.id})
         verifica("comissario NAO ve a lista de check-in", r.status_code == 403, str(r.status_code))
@@ -759,6 +759,84 @@ def main() -> None:
                  r.json()["falta_em"] is None and r.json()["checkin_em"] is None, r.text[:160])
         r = ck.post("/checkin/falta", json={"crianca_id": ana_id, "edicao_id": edicao.id})
         verifica("comissario NAO marca falta", r.status_code == 403, str(r.status_code))
+
+        print("\nCheckout (a volta para casa)")
+        # Antes da hora: a hora de abrir fica no fim do dia.
+        cfg.checkout_abre_as = "23:59"
+        r = cm.get("/checkout/aberto", params={"edicao_id": edicao.id})
+        verifica("no dia, antes da hora, o checkout esta fechado",
+                 r.status_code == 200 and r.json()["aberto"] is False
+                 and r.json()["abre_as"] == "23:59", r.text[:160])
+        r = cm.get("/checkout/lista", params={"edicao_id": edicao.id})
+        verifica("e a lista NAO abre", r.status_code == 403, str(r.status_code))
+        r = ca.get("/checkout/aberto", params={"edicao_id": edicao.id})
+        verifica("a administracao geral entra antes da hora",
+                 r.json()["aberto"] is True and r.json()["fora_do_horario"] is True, r.text[:160])
+
+        cfg.checkout_abre_as = "00:00"
+        r = cm.get("/checkout/aberto", params={"edicao_id": edicao.id})
+        verifica("depois da hora, abre para o monitor",
+                 r.json()["aberto"] is True and r.json()["fora_do_horario"] is False, r.text[:160])
+        cm.post("/checkin", json={"codigo": "001", "edicao_id": edicao.id})
+        r = cm.get("/checkout/lista", params={"edicao_id": edicao.id})
+        lista = r.json() if r.status_code == 200 else []
+        db.expire_all()
+        presentes = sorted(c.codigo for c in db.scalars(select(Crianca).where(
+            Crianca.edicao_id == edicao.id, Crianca.instituicao_id == ana.instituicao_id,
+            Crianca.checkin_em.is_not(None), Crianca.dia_evento_id.is_distinct_from(bruno.dia_evento_id))).all())
+        verifica("a lista traz so quem fez check-in, da escola dele",
+                 sorted(l["codigo"] for l in lista) == presentes and "001" in presentes,
+                 f"{[l['codigo'] for l in lista]} x {presentes}")
+        r = cm.post("/checkout", json={"crianca_id": ana_id, "edicao_id": edicao.id})
+        verifica("o monitor marca que foi para casa",
+                 r.status_code == 200 and r.json()["saida_em"] is not None, r.text[:160])
+        r = cm.post("/checkout", json={"crianca_id": davi.id, "edicao_id": edicao.id})
+        verifica("NAO marca saida de crianca de outra escola", r.status_code == 404, str(r.status_code))
+        r = ca.post("/checkout", json={"crianca_id": davi.id, "edicao_id": edicao.id})
+        verifica("NAO marca saida de quem nao fez check-in", r.status_code == 409, str(r.status_code))
+        r = ck.post("/checkout", json={"crianca_id": ana_id, "edicao_id": edicao.id})
+        verifica("comissario NAO faz checkout", r.status_code == 403, str(r.status_code))
+        r = cm.post("/checkout/desfazer", json={"crianca_id": ana_id, "edicao_id": edicao.id})
+        verifica("desfaz a saida", r.status_code == 200 and r.json()["saida_em"] is None, r.text[:160])
+        cm.post("/checkout", json={"crianca_id": ana_id, "edicao_id": edicao.id})
+        cm.post("/checkin/desfazer", json={"crianca_id": ana_id, "edicao_id": edicao.id})
+        db.expire_all()
+        verifica("desfazer o check-in apaga a saida junto", db.get(Crianca, ana_id).saida_em is None)
+        cm.post("/checkin", json={"codigo": "001", "edicao_id": edicao.id})
+        cm.post("/checkout", json={"crianca_id": ana_id, "edicao_id": edicao.id})
+        r = cm.get("/checkin/resumo", params={"edicao_id": edicao.id})
+        res = r.json() if r.status_code == 200 else {}
+        db.expire_all()
+        da_escola = db.scalars(select(Crianca).where(
+            Crianca.edicao_id == edicao.id, Crianca.instituicao_id == ana.instituicao_id,
+            Crianca.dia_evento_id.is_distinct_from(bruno.dia_evento_id))).all()
+        verifica("o resumo do dia conta o check-in e a saida da turma do monitor",
+                 res.get("checkin") == sum(1 for c in da_escola if c.checkin_em)
+                 and res.get("saidas") == 1
+                 and res.get("criancas") == sum(1 for c in da_escola if not c.desistiu_em),
+                 r.text[:160])
+        r = cc.get("/checkin/resumo", params={"edicao_id": edicao.id})
+        verifica("a coordenacao recebe o resumo da edicao inteira",
+                 r.status_code == 200 and r.json()["checkin"] >= res.get("checkin", 0), r.text[:160])
+        r = ck.get("/checkin/resumo", params={"edicao_id": edicao.id})
+        verifica("comissario NAO recebe o resumo do dia", r.status_code == 403, str(r.status_code))
+        print("\nDesistente fora das listas do dia")
+        db.refresh(davi)
+        davi.desistiu_em = datetime.now(UTC)
+        db.commit()
+        ca.post("/checkin", json={"codigo": "004", "edicao_id": edicao.id})
+        r = cc.get("/checkin/lista", params={"edicao_id": edicao.id})
+        verifica("a desistente NAO aparece no check-in",
+                 all(l["crianca_id"] != davi.id for l in r.json()), str(len(r.json())))
+        r = cc.get("/checkout/lista", params={"edicao_id": edicao.id})
+        verifica("nem no check-out", all(l["crianca_id"] != davi.id for l in r.json()), str(len(r.json())))
+        antes = cc.get("/checkin/resumo", params={"edicao_id": edicao.id}).json()
+        db.refresh(davi); davi.desistiu_em = None; db.commit()
+        depois = cc.get("/checkin/resumo", params={"edicao_id": edicao.id}).json()
+        verifica("nem no resumo do painel",
+                 depois["criancas"] == antes["criancas"] + 1 and depois["checkin"] == antes["checkin"] + 1,
+                 f"{antes} -> {depois}")
+        cfg.checkout_abre_as = "15:30"
 
     finally:
         limpar(db, log_inicial)

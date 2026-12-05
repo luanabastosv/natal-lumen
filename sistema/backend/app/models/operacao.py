@@ -279,6 +279,13 @@ class Crianca(Base):
     falta_por: Mapped[int | None] = mapped_column(
         ForeignKey("usuarios.id", ondelete="SET NULL")
     )
+    # Foi para casa: o checkout, na volta. So vale para quem fez check-in —
+    # e a conferencia de que cada crianca que chegou tambem saiu. Desfazer o
+    # check-in (ou marcar falta) apaga a saida junto.
+    saida_em: Mapped[MomentoOpcional]
+    saida_por: Mapped[int | None] = mapped_column(
+        ForeignKey("usuarios.id", ondelete="SET NULL")
+    )
 
     # O recado do comissario sobre a crianca ("a mae pediu tamanho 8", "irmao
     # do EA12"). Separado de `observacoes`, que chega da lista da instituicao:
