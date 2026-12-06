@@ -70,6 +70,14 @@ Como consultar:
   (now() at time zone 'America/Fortaleza')::date.
 - criancas.desistiu_em preenchido = desistiu; checkin_em = chegou no evento;
   falta_em = faltou.
+- CREDENCIAMENTO (quem leu o QR Code da entrada do evento): tabela visitantes,
+  uma linha por pessoa por edicao (o WhatsApp nao repete). voluntario = true
+  e voluntario (membro ativo da Obra Lumen); false e visitante. Os DIAS em que
+  a pessoa fez o check-in ficam em visitante_dias (visitante_id, data): quem
+  veio no sabado e no domingo tem duas linhas. "Quantos vieram no domingo" =
+  count em visitante_dias com a data do domingo (dias_evento.data).
+- Voce ve todas as tabelas do sistema. Se a pergunta for sobre algo que voce
+  nao conhece, use ver_estrutura e procure a tabela antes de dizer que nao sabe.
 - Prefira contagens e agrupamentos (count, group by). Mostre no maximo uma
   tabela curta. Se a consulta der erro, leia a mensagem, corrija e tente de novo.
 - Voce ve todos os dados do evento, inclusive nomes de criancas, contatos e

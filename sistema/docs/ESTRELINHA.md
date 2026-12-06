@@ -13,7 +13,7 @@ ficam só no servidor.
 Claude ──POST──▶ acesso.natallumen.com/acesso/api/estrelinha/mcp?key=TOKEN
                  └─ app/routers/estrelinha.py
                     ├─ usuária `estrelinha` do Postgres (só SELECT)
-                    │  └─ views do schema `estrelinha` (migration e7a4c19b5d20)
+                    │  └─ views do schema `estrelinha` (app/servicos/estrelinha_views.py)
                     └─ app/servicos/shopify.py  (ferramenta `consultar_loja`)
                        └─ Admin API do Shopify, app com escopos só de leitura
 ```
@@ -28,9 +28,14 @@ quem já vê tudo no sistema usa a Estrelinha.
 Ficam de fora só as credenciais: `usuarios.senha_hash`, tentativas de login e
 bloqueio, `tokens_acesso` e `sessoes_revogadas`.
 
-As views usam `select *`, mas o Postgres congela as colunas na criação da
-view. Coluna nova numa tabela só aparece para ela depois de uma migration que
-recrie as views (copie a `a3f9d27c6e18` e rode `recriar()`).
+Desde 05/12/2026 (migration `c8d1e5f3a720`) a regra é **ela sabe tudo o que
+está no sistema**: a lista de tabelas não é mais escrita à mão. Toda tabela
+do `public` vira view, menos as de credencial (`app/servicos/estrelinha_views.py`).
+O Postgres congela as colunas de uma view quando ela é criada, então o
+`alembic/env.py` refaz as views ao fim de todo `alembic upgrade` que aplicou
+migration: tabela ou coluna nova entra sozinha no próximo deploy. Credencial
+nova (senha, token, chave) precisa entrar em `TABELAS_DE_FORA` ou
+`COLUNAS_DE_FORA` na mesma migration que a cria.
 
 ## Segurança, em camadas
 

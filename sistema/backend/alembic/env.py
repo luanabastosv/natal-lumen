@@ -49,15 +49,23 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
+        aplicou = []
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
             compare_type=True,
             compare_server_default=True,
+            on_version_apply=lambda **kw: aplicou.append(kw["step"].is_upgrade),
         )
 
         with context.begin_transaction():
             context.run_migrations()
+            # A Estrelinha ve tudo: tabela ou coluna nova entra nas views dela
+            # ao fim de todo upgrade (ver app/servicos/estrelinha_views.py).
+            if aplicou and all(aplicou):
+                from app.servicos.estrelinha_views import recriar
+
+                recriar(connection)
 
 
 if context.is_offline_mode():
