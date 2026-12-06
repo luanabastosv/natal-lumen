@@ -32,6 +32,7 @@ from app.models.tipos import StatusKit
 from app.schemas.logistica import (
     CheckinAberto,
     CheckinDesfazer,
+    CheckinFalta,
     CheckinIn,
     CheckinLinha,
     CheckinOut,
@@ -97,6 +98,7 @@ def _saida_kit(crianca: Crianca, kit: Kit | None) -> dict:
         "desistiu_em": crianca.desistiu_em,
         "checkin_em": crianca.checkin_em,
         "falta_em": crianca.falta_em,
+        "falta_motivo": crianca.falta_motivo,
         "observacoes": kit.observacoes if kit else None,
     }
 
@@ -672,6 +674,7 @@ def _linha_checkin(c: Crianca, aviso: str | None = None) -> CheckinLinha:
         instituicao=c.instituicao.nome,
         checkin_em=c.checkin_em,
         falta_em=c.falta_em,
+        falta_motivo=c.falta_motivo,
         cuidados=aviso,
         desistiu_em=c.desistiu_em,
     )
@@ -722,13 +725,16 @@ def lista_do_checkin(db: BD, ctx: Checkin, edicao_id: int):
 
 
 @router.post("/checkin/falta", response_model=CheckinLinha)
-def marcar_falta(dados: CheckinDesfazer, db: BD, ctx: Checkin):
+def marcar_falta(dados: CheckinFalta, db: BD, ctx: Checkin):
     """Marca que a crianca NAO foi ao evento.
 
     O monitor fecha a lista da turma dele com as duas respostas: quem chegou
     e quem faltou. Sem isso, "sem check-in" misturava quem faltou com quem so
     ainda nao tinha sido conferido. Faltar tira o check-in, se houver: a
     crianca chegou OU faltou. Mesmas regras do check-in.
+
+    O motivo e obrigatorio (vai para a lista dos kits, da estrutura). Marcar
+    de novo uma crianca que ja faltou so troca o motivo.
     """
     _exige_dia_do_evento(db, dados.edicao_id, ctx)
     crianca = _crianca_do_checkin(db, ctx, dados.crianca_id, dados.edicao_id)
@@ -743,8 +749,16 @@ def marcar_falta(dados: CheckinDesfazer, db: BD, ctx: Checkin):
         registrar(
             db, "checkin_falta", usuario_id=ctx.usuario.id,
             tabela="criancas", registro_id=crianca.id,
+            detalhes={"motivo": dados.motivo},
         )
-        db.commit()
+    elif crianca.falta_motivo != dados.motivo:
+        registrar(
+            db, "checkin_falta_motivo", usuario_id=ctx.usuario.id,
+            tabela="criancas", registro_id=crianca.id,
+            detalhes={"antes": crianca.falta_motivo, "motivo": dados.motivo},
+        )
+    crianca.falta_motivo = dados.motivo
+    db.commit()
     return _linha_checkin(crianca, _cuidados(db, [crianca.id]).get(crianca.id))
 
 
@@ -776,6 +790,7 @@ def desfazer_checkin(dados: CheckinDesfazer, db: BD, ctx: Checkin):
         crianca.checkin_por = None
         crianca.falta_em = None
         crianca.falta_por = None
+        crianca.falta_motivo = None
         crianca.saida_em = None
         crianca.saida_por = None
         db.commit()
@@ -856,6 +871,7 @@ def fazer_checkin(dados: CheckinIn, db: BD, ctx: Checkin):
     # estar.
     crianca.falta_em = None
     crianca.falta_por = None
+    crianca.falta_motivo = None
 
     registrar(
         db, "checkin", usuario_id=ctx.usuario.id,

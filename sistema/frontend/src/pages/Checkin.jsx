@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Rabisco from "../components/core/Rabisco.jsx";
-import { Entrada } from "../components/core/Campo.jsx";
+import Button from "../components/core/Button.jsx";
+import { AreaTexto, Entrada } from "../components/core/Campo.jsx";
 import Mensagem from "../components/feedback/Mensagem.jsx";
+import Modal from "../components/feedback/Modal.jsx";
 import { useSessao } from "../contexts/useSessao.js";
 import {
   checkinAberto,
@@ -152,7 +154,7 @@ function CheckinPorLista({ comBusca = false }) {
       definirLinhas((ls) =>
         ls.map((l) =>
           l.crianca_id === linha.crianca_id
-            ? { ...l, checkin_em: entrada.checkin_em, falta_em: null }
+            ? { ...l, checkin_em: entrada.checkin_em, falta_em: null, falta_motivo: null }
             : l,
         ),
       );
@@ -169,20 +171,27 @@ function CheckinPorLista({ comBusca = false }) {
 
   /** Faltou ou desfazer: as duas devolvem a linha atualizada do servidor.
    *  Sem janela de confirmacao — o erro que isto corrige e um toque, e
-   *  desfazer e refazer custam um toque cada. */
-  async function trocar(linha, acao) {
+   *  desfazer e refazer custam um toque cada. Devolve se deu certo. */
+  async function trocar(linha, acao, ...extra) {
     definirEnviando((s) => new Set(s).add(linha.crianca_id));
     try {
-      const atual = await acao(linha.crianca_id, Number(edicaoAtiva));
+      const atual = await acao(linha.crianca_id, Number(edicaoAtiva), ...extra);
       definirLinhas((ls) =>
         ls.map((l) =>
           l.crianca_id === linha.crianca_id
-            ? { ...l, checkin_em: atual.checkin_em, falta_em: atual.falta_em }
+            ? {
+                ...l,
+                checkin_em: atual.checkin_em,
+                falta_em: atual.falta_em,
+                falta_motivo: atual.falta_motivo,
+              }
             : l,
         ),
       );
+      return true;
     } catch (e) {
       definirErrosLinha((er) => ({ ...er, [linha.crianca_id]: e.message }));
+      return false;
     } finally {
       definirEnviando((s) => {
         const novo = new Set(s);
@@ -196,6 +205,10 @@ function CheckinPorLista({ comBusca = false }) {
     () => new Set((linhas ?? []).map((l) => l.instituicao_id)).size > 1,
     [linhas],
   );
+
+  // A crianca com a janela do motivo da falta aberta.
+  const [faltando, definirFaltando] = useState(null);
+  const linhaFaltando = (linhas ?? []).find((l) => l.crianca_id === faltando) ?? null;
 
   const daAba = useMemo(() => linhasDaAba(linhas ?? [], aba), [linhas, aba]);
 
@@ -278,6 +291,11 @@ function CheckinPorLista({ comBusca = false }) {
                     {variasInstituicoes && aba === TODAS && (
                       <span className="campo__dica">{l.instituicao}</span>
                     )}
+                    {l.falta_em && l.falta_motivo && (
+                      <span className="checkin-lista__motivo-falta" title={l.falta_motivo}>
+                        Faltou: {l.falta_motivo}
+                      </span>
+                    )}
                     {errosLinha[l.crianca_id] && (
                       <span className="campo__erro">{errosLinha[l.crianca_id]}</span>
                     )}
@@ -347,7 +365,7 @@ function CheckinPorLista({ comBusca = false }) {
                           className="checkin-lista__botao checkin-lista__botao--falta"
                           aria-label={`${l.nome} faltou`}
                           disabled={ocupado || !edicaoAtiva || travado}
-                          onClick={() => trocar(l, marcarFalta)}
+                          onClick={() => definirFaltando(l.crianca_id)}
                         >
                           <Xis t={18} />
                           <span className="checkin-lista__rotulo">Faltou</span>
@@ -370,10 +388,82 @@ function CheckinPorLista({ comBusca = false }) {
           </tbody>
         </table>
       </div>
+
+      {/* O motivo da falta numa janela pequena: a lista nao muda de tamanho
+          no celular. */}
+      {linhaFaltando && (
+        <MotivoDaFalta
+          nome={linhaFaltando.nome}
+          ocupado={enviando.has(linhaFaltando.crianca_id)}
+          erro={errosLinha[linhaFaltando.crianca_id]}
+          aoCancelar={() => definirFaltando(null)}
+          aoSalvar={async (motivo) => {
+            if (await trocar(linhaFaltando, marcarFalta, motivo)) definirFaltando(null);
+          }}
+        />
+      )}
     </>
   );
 }
 
 function formatarHora(iso) {
   return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
+const MOTIVOS = ["Doente", "Viajou", "Sem transporte", "A família não deixou"];
+
+/** O motivo da falta: obrigatorio, porque a estrutura ve na lista dos kits
+ *  por que a caixa ficou na pilha. Os motivos comuns sao um toque; qualquer
+ *  outro, se escreve. */
+function MotivoDaFalta({ nome, ocupado, erro: erroServidor, aoCancelar, aoSalvar }) {
+  const [motivo, definirMotivo] = useState("");
+  const [tentou, definirTentou] = useState(false);
+  const limpo = motivo.trim().replace(/\s+/g, " ");
+  const erro = tentou && limpo.length < 3 ? "Escreva por que faltou." : "";
+
+  function salvar(e) {
+    e.preventDefault();
+    definirTentou(true);
+    if (limpo.length >= 3) aoSalvar(limpo);
+  }
+
+  return (
+    <Modal rotulo={nome} titulo="Por que faltou?" aoFechar={aoCancelar}>
+      <form className="checkin-motivo" onSubmit={salvar}>
+        <div className="checkin-motivo__sugestoes" role="group" aria-label="Motivos comuns">
+          {MOTIVOS.map((m) => (
+            <button
+              key={m}
+              type="button"
+              className={`chip ${limpo === m ? "chip--ativo" : ""}`}
+              aria-pressed={limpo === m}
+              onClick={() => definirMotivo(m)}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+        <AreaTexto
+          rotulo="Motivo"
+          placeholder="Toque num motivo ou escreva"
+          linhas={2}
+          maxLength={500}
+          value={motivo}
+          onChange={(e) => definirMotivo(e.target.value)}
+          erro={erro || erroServidor}
+          obrigatorio
+        />
+        <div className="checkin-motivo__botoes">
+          {/* No celular, o botao de salvar ocupa a largura toda e vem
+              primeiro: e o toque que a pessoa vai dar. */}
+          <Button size="lg" type="submit" carregando={ocupado} larguraTotal>
+            Marcar falta
+          </Button>
+          <Button variant="ghost" type="button" onClick={aoCancelar} larguraTotal>
+            Cancelar
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
 }

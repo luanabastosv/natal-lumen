@@ -424,6 +424,7 @@ export default function Kits() {
               <EtiquetaCheckin
                 quando={vendoKit.checkin_em}
                 faltou={Boolean(vendoKit.falta_em)}
+                motivo={vendoKit.falta_motivo}
               />
             </dd>
             <dt>Montado por</dt>
@@ -479,7 +480,12 @@ export default function Kits() {
             {
               id: "checkin",
               rotulo: "Check-in",
-              valor: (k) => (k.checkin_em ? `Sim, ${formatarDataHora(k.checkin_em)}` : ""),
+              valor: (k) =>
+                k.checkin_em
+                  ? `Sim, ${formatarDataHora(k.checkin_em)}`
+                  : k.falta_em
+                    ? `Faltou${k.falta_motivo ? `: ${k.falta_motivo}` : ""}`
+                    : "",
             },
             {
               id: "situacao",
@@ -540,9 +546,10 @@ export default function Kits() {
               )}
               {!enxuta && abaAtiva === TODAS && <col style={{ width: 220 }} />}
               {!enxuta && <col style={{ width: 116 }} />}
-              {/* Larga o bastante para a etiqueta "Presente" inteira: com 78
-                  ela cortava em reticencias. */}
-              {!estreita && <col style={{ width: 104 }} />}
+              {/* Larga o bastante para a etiqueta "Presente" inteira (com 78
+                  ela cortava em reticencias) e para o motivo de quem faltou,
+                  que quebra em linhas embaixo da etiqueta. */}
+              {!estreita && <col style={{ width: 150 }} />}
               {!estreita && <col style={{ width: media ? 140 : 160 }} />}
               {!estreita && <col style={{ width: media ? 140 : 160 }} />}
               {estreita && <col style={{ width: 48 }} />}
@@ -609,7 +616,11 @@ export default function Kits() {
                   )}
                   {!estreita && (
                     <td className="tabela__status">
-                      <EtiquetaCheckin quando={k.checkin_em} faltou={Boolean(k.falta_em)} />
+                      <EtiquetaCheckin
+                        quando={k.checkin_em}
+                        faltou={Boolean(k.falta_em)}
+                        motivo={k.falta_motivo}
+                      />
                     </td>
                   )}
                   {!estreita && <td>{celulaNome(k.montado_por)}</td>}
@@ -650,9 +661,20 @@ function EtiquetaStatus({ desistiu }) {
 }
 
 /** Se a crianca ja chegou ao evento. A hora fica na dica do mouse: na coluna,
- *  o que se procura e so "veio ou nao veio". */
-function EtiquetaCheckin({ quando, faltou }) {
-  if (faltou) return <span className="etiqueta etiqueta--parado">Faltou</span>;
+ *  o que se procura e so "veio ou nao veio". Quem faltou leva o motivo
+ *  embaixo da etiqueta, como o monitor escreveu no check-in. */
+function EtiquetaCheckin({ quando, faltou, motivo }) {
+  if (faltou)
+    return (
+      <>
+        <span className="etiqueta etiqueta--parado">Faltou</span>
+        {motivo && (
+          <span className="kits__motivo-falta" title={motivo}>
+            {motivo}
+          </span>
+        )}
+      </>
+    );
   return quando ? (
     <span className="etiqueta etiqueta--ok" title={`Check-in em ${formatarDataHora(quando)}`}>
       Presente

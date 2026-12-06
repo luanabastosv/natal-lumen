@@ -743,21 +743,38 @@ def main() -> None:
 
         print("\nFaltou")
         r = cm.post("/checkin/falta", json={"crianca_id": ana_id, "edicao_id": edicao.id})
-        verifica("o monitor marca que a crianca faltou",
+        verifica("faltar sem o motivo e recusado", r.status_code == 422, str(r.status_code))
+        r = cm.post("/checkin/falta", json={"crianca_id": ana_id, "edicao_id": edicao.id, "motivo": "  "})
+        verifica("e com o motivo em branco tambem", r.status_code == 422, str(r.status_code))
+        r = cm.post("/checkin/falta", json={"crianca_id": ana_id, "edicao_id": edicao.id,
+                                            "motivo": " Ficou  doente "})
+        verifica("o monitor marca que a crianca faltou, com o motivo",
                  r.status_code == 200 and r.json()["falta_em"] is not None
-                 and r.json()["checkin_em"] is None, r.text[:160])
+                 and r.json()["checkin_em"] is None and r.json()["falta_motivo"] == "Ficou doente",
+                 r.text[:160])
+        r = cm.post("/checkin/falta", json={"crianca_id": ana_id, "edicao_id": edicao.id,
+                                            "motivo": "Viajou"})
+        verifica("marcar de novo so troca o motivo", r.json()["falta_motivo"] == "Viajou", r.text[:160])
+        kits = ce.get("/kits", params={"edicao_id": edicao.id})
+        k = next((i for i in kits.json().get("itens", []) if i["crianca_id"] == ana_id), {})
+        verifica("a estrutura ve o motivo na lista dos kits",
+                 k.get("falta_em") is not None and k.get("falta_motivo") == "Viajou", str(k)[:200])
         lista = {l["crianca_id"]: l for l in cm.get("/checkin/lista", params={"edicao_id": edicao.id}).json()}
         verifica("e a lista mostra a falta", lista[ana_id]["falta_em"] is not None, str(lista[ana_id]))
         r = cm.post("/checkin", json={"codigo": "001", "edicao_id": edicao.id})
         db.expire_all()
         verifica("chegar depois tira a falta",
                  db.get(Crianca, ana_id).falta_em is None and db.get(Crianca, ana_id).checkin_em is not None)
-        r = cm.post("/checkin/falta", json={"crianca_id": ana_id, "edicao_id": edicao.id})
+        verifica("chegar apaga o motivo", db.get(Crianca, ana_id).falta_motivo is None)
+        r = cm.post("/checkin/falta", json={"crianca_id": ana_id, "edicao_id": edicao.id,
+                                            "motivo": "Foi embora cedo"})
         verifica("e faltar tira o check-in", r.json()["checkin_em"] is None, r.text[:160])
         r = cm.post("/checkin/desfazer", json={"crianca_id": ana_id, "edicao_id": edicao.id})
-        verifica("desfazer limpa a falta",
-                 r.json()["falta_em"] is None and r.json()["checkin_em"] is None, r.text[:160])
-        r = ck.post("/checkin/falta", json={"crianca_id": ana_id, "edicao_id": edicao.id})
+        verifica("desfazer limpa a falta e o motivo",
+                 r.json()["falta_em"] is None and r.json()["checkin_em"] is None
+                 and r.json()["falta_motivo"] is None, r.text[:160])
+        r = ck.post("/checkin/falta", json={"crianca_id": ana_id, "edicao_id": edicao.id,
+                                            "motivo": "Teste"})
         verifica("comissario NAO marca falta", r.status_code == 403, str(r.status_code))
 
         print("\nCheckout (a volta para casa)")

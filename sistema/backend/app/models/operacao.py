@@ -279,6 +279,9 @@ class Crianca(Base):
     falta_por: Mapped[int | None] = mapped_column(
         ForeignKey("usuarios.id", ondelete="SET NULL")
     )
+    # Por que faltou, nas palavras do monitor: obrigatorio ao marcar a falta.
+    # A estrutura ve na lista dos kits, junto da etiqueta "Faltou".
+    falta_motivo: Mapped[str | None] = mapped_column(Text)
     # Foi para casa: o checkout, na volta. So vale para quem fez check-in —
     # e a conferencia de que cada crianca que chegou tambem saiu. Desfazer o
     # check-in (ou marcar falta) apaga a saida junto.

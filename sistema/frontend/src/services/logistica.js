@@ -36,9 +36,10 @@ export const mudarKits = (criancas, status, observacoes = null) =>
 export const fazerCheckin = (codigo, edicaoId) =>
   api.post("/checkin", { codigo, edicao_id: edicaoId });
 
-/** Marca que a crianca faltou ao evento. Devolve a linha da lista. */
-export const marcarFalta = (criancaId, edicaoId) =>
-  api.post("/checkin/falta", { crianca_id: criancaId, edicao_id: edicaoId });
+/** Marca que a crianca faltou ao evento, com o motivo (obrigatorio).
+ *  Devolve a linha da lista. */
+export const marcarFalta = (criancaId, edicaoId, motivo) =>
+  api.post("/checkin/falta", { crianca_id: criancaId, edicao_id: edicaoId, motivo });
 
 /** Tira o check-in (ou a falta) de uma crianca — o toque errado. */
 export const desfazerCheckin = (criancaId, edicaoId) =>

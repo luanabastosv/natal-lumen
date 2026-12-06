@@ -5,7 +5,7 @@ As compras viraram as SAIDAS do financeiro e moram em schemas/financeiro.py.
 
 from datetime import date, datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class KitOut(BaseModel):
@@ -38,6 +38,8 @@ class KitOut(BaseModel):
     checkin_em: datetime | None = None
     # Ou entao faltou: o kit dela fica na pilha.
     falta_em: datetime | None = None
+    # E por que faltou, como o monitor escreveu.
+    falta_motivo: str | None = None
     observacoes: str | None
 
 
@@ -123,6 +125,21 @@ class CheckinDesfazer(BaseModel):
     edicao_id: int
 
 
+class CheckinFalta(CheckinDesfazer):
+    """Marcar a falta pede o motivo: a estrutura precisa saber por que o kit
+    ficou na pilha. Marcar de novo so troca o motivo."""
+
+    motivo: str = Field(max_length=500)
+
+    @field_validator("motivo")
+    @classmethod
+    def _motivo(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 3:
+            raise ValueError("Escreva por que a crianca faltou.")
+        return v
+
+
 class CheckinAberto(BaseModel):
     """Se o check-in desta edicao esta aberto hoje, e quando ele abre."""
 
@@ -151,6 +168,7 @@ class CheckinLinha(BaseModel):
     checkin_em: datetime | None
     # Marcada como "faltou": nao foi ao evento.
     falta_em: datetime | None = None
+    falta_motivo: str | None = None
     # Os cuidados que a autorizacao avisa, numa frase (nulo = nada). O monitor
     # e quem recebe a crianca no dia: e para ele que o aviso mais importa.
     cuidados: str | None = None

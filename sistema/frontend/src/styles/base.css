@@ -5359,6 +5359,41 @@ button.celula:hover {
   width: 200px;
 }
 
+/* O motivo da falta, na janela pequena do check-in. */
+.checkin-motivo {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 560px;
+}
+
+.checkin-motivo .campo {
+  margin: 0;
+}
+
+.checkin-motivo__sugestoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.checkin-motivo__sugestoes .chip {
+  padding: 4px var(--space-3);
+  font-size: 12px;
+  border: var(--stroke-hairline) solid transparent;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.checkin-motivo__sugestoes .chip--ativo {
+  color: var(--white, #fff);
+  background: var(--color-primary);
+}
+
+.checkin-motivo__botoes {
+  display: grid;
+  gap: var(--space-2);
+}
+
 .checkin-lista td:nth-child(2) {
   overflow-wrap: anywhere;
 }
@@ -9679,4 +9714,20 @@ button.checkin-lista__botao:not(:disabled):active {
 
 .ser-feliz-painel__marca {
   background: var(--color-primary);
+}
+
+/* O motivo de quem faltou: discreto, do tamanho da linha de idade/instituicao
+   embaixo do nome, e numa linha so (o resto vira reticencias; o motivo
+   inteiro fica na dica do mouse e no detalhe). Assim a linha de quem faltou
+   tem a mesma altura das outras, que ja tem duas linhas. */
+.kits__motivo-falta,
+.checkin-lista__motivo-falta {
+  display: block;
+  margin-top: var(--space-2);
+  font-size: var(--size-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-on-light-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
