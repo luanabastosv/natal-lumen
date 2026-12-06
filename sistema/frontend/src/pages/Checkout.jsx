@@ -12,6 +12,8 @@ import {
 import { MenuCheckout } from "../components/core/icones.jsx";
 import Estrelinhas from "../components/feedback/Estrelinhas.jsx";
 import AbasInstituicoes from "../components/dados/AbasInstituicoes.jsx";
+import EtiquetaDia from "../components/core/EtiquetaDia.jsx";
+import { diaDaLista } from "../components/dados/diaDaLista.js";
 import TravaDaCoordenacao from "../components/dados/TravaDaCoordenacao.jsx";
 import { TODAS, linhasDaAba } from "../components/dados/filtroDaAba.js";
 import { formatarData } from "../utils/dinheiro.js";
@@ -172,6 +174,7 @@ function CheckoutPorLista({ comBusca = false }) {
   }
 
   // A conta acompanha a aba: na aba de uma instituicao, so as dela.
+  const diaDoTopo = diaDaLista(daAba);
   const sairam = daAba.filter((l) => l.saida_em).length;
 
   return (
@@ -192,6 +195,11 @@ function CheckoutPorLista({ comBusca = false }) {
 
       <div className="checkin-lista__topo">
         <p className="checkin-lista__contagem">
+          {diaDoTopo && (
+            <>
+              <EtiquetaDia data={diaDoTopo.data} descricao={diaDoTopo.descricao} />{" "}
+            </>
+          )}
           <strong>{sairam}</strong> de {daAba.length}{" "}
           {sairam === 1 ? "foi para casa" : "foram para casa"} · faltam{" "}
           <strong>{daAba.length - sairam}</strong>

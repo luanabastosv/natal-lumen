@@ -15,6 +15,8 @@ import {
 import { Visto, Xis } from "../components/core/icones.jsx";
 import Estrelinhas from "../components/feedback/Estrelinhas.jsx";
 import AbasInstituicoes from "../components/dados/AbasInstituicoes.jsx";
+import EtiquetaDia from "../components/core/EtiquetaDia.jsx";
+import { diaDaLista } from "../components/dados/diaDaLista.js";
 import TravaDaCoordenacao from "../components/dados/TravaDaCoordenacao.jsx";
 import { TODAS, linhasDaAba } from "../components/dados/filtroDaAba.js";
 import { formatarData } from "../utils/dinheiro.js";
@@ -233,6 +235,7 @@ function CheckinPorLista({ comBusca = false }) {
   }
 
   // A conta acompanha a aba: na aba de uma instituicao, so as dela.
+  const diaDoTopo = diaDaLista(daAba);
   const confirmadas = daAba.filter((l) => l.checkin_em).length;
   const faltas = daAba.filter((l) => l.falta_em).length;
 
@@ -254,6 +257,11 @@ function CheckinPorLista({ comBusca = false }) {
 
       <div className="checkin-lista__topo">
         <p className="checkin-lista__contagem">
+          {diaDoTopo && (
+            <>
+              <EtiquetaDia data={diaDoTopo.data} descricao={diaDoTopo.descricao} />{" "}
+            </>
+          )}
           <strong>{confirmadas}</strong> {confirmadas === 1 ? "presente" : "presentes"} ·{" "}
           <strong>{faltas}</strong> {faltas === 1 ? "falta" : "faltas"} · de {daAba.length}
         </p>

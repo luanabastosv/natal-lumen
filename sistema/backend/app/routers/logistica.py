@@ -675,6 +675,8 @@ def _linha_checkin(c: Crianca, aviso: str | None = None) -> CheckinLinha:
         checkin_em=c.checkin_em,
         falta_em=c.falta_em,
         falta_motivo=c.falta_motivo,
+        dia_evento=c.dia_evento.data if c.dia_evento else None,
+        dia_evento_descricao=c.dia_evento.descricao if c.dia_evento else None,
         cuidados=aviso,
         desistiu_em=c.desistiu_em,
     )
@@ -689,7 +691,7 @@ def _crianca_do_checkin(db: Session, ctx: ContextoAcesso, crianca_id: int, edica
             Crianca.edicao_id == edicao_id,
             ctx.filtro_criancas("fazer_checkin"),
         )
-        .options(joinedload(Crianca.instituicao))
+        .options(joinedload(Crianca.instituicao), joinedload(Crianca.dia_evento))
     )
     if crianca is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Crianca nao encontrada.")
@@ -716,7 +718,7 @@ def lista_do_checkin(db: BD, ctx: Checkin, edicao_id: int):
             _do_dia(db, edicao_id),
             ctx.filtro_criancas("fazer_checkin"),
         )
-        .options(joinedload(Crianca.instituicao))
+        .options(joinedload(Crianca.instituicao), joinedload(Crianca.dia_evento))
         .order_by(Instituicao.nome, Crianca.codigo)
     ).all()
 
@@ -933,6 +935,8 @@ def _linha_checkout(c: Crianca) -> CheckoutLinha:
         instituicao=c.instituicao.nome,
         checkin_em=c.checkin_em,
         saida_em=c.saida_em,
+        dia_evento=c.dia_evento.data if c.dia_evento else None,
+        dia_evento_descricao=c.dia_evento.descricao if c.dia_evento else None,
     )
 
 
@@ -966,7 +970,7 @@ def lista_do_checkout(db: BD, ctx: Checkin, edicao_id: int):
             _do_dia(db, edicao_id),
             ctx.filtro_criancas("fazer_checkin"),
         )
-        .options(joinedload(Crianca.instituicao))
+        .options(joinedload(Crianca.instituicao), joinedload(Crianca.dia_evento))
         .order_by(Instituicao.nome, Crianca.codigo)
     ).all()
     return [_linha_checkout(c) for c in criancas]

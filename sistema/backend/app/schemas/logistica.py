@@ -169,6 +169,9 @@ class CheckinLinha(BaseModel):
     # Marcada como "faltou": nao foi ao evento.
     falta_em: datetime | None = None
     falta_motivo: str | None = None
+    # O dia do evento da crianca: a etiqueta do dia em cada aba.
+    dia_evento: date | None = None
+    dia_evento_descricao: str | None = None
     # Os cuidados que a autorizacao avisa, numa frase (nulo = nada). O monitor
     # e quem recebe a crianca no dia: e para ele que o aviso mais importa.
     cuidados: str | None = None
@@ -200,6 +203,9 @@ class CheckoutLinha(BaseModel):
     checkin_em: datetime | None
     # Foi para casa. Nulo = ainda nao conferida na saida.
     saida_em: datetime | None = None
+    # O dia do evento da crianca: a etiqueta do dia em cada aba.
+    dia_evento: date | None = None
+    dia_evento_descricao: str | None = None
 
 
 class ResumoDoDia(BaseModel):

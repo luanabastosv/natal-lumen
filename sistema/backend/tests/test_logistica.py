@@ -761,6 +761,9 @@ def main() -> None:
                  k.get("falta_em") is not None and k.get("falta_motivo") == "Viajou", str(k)[:200])
         lista = {l["crianca_id"]: l for l in cm.get("/checkin/lista", params={"edicao_id": edicao.id}).json()}
         verifica("e a lista mostra a falta", lista[ana_id]["falta_em"] is not None, str(lista[ana_id]))
+        verifica("a lista traz o dia da crianca (a etiqueta da aba)",
+                 "dia_evento" in lista[ana_id] and "dia_evento_descricao" in lista[ana_id],
+                 str(lista[ana_id]))
         r = cm.post("/checkin", json={"codigo": "001", "edicao_id": edicao.id})
         db.expire_all()
         verifica("chegar depois tira a falta",
