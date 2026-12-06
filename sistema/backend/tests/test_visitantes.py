@@ -2,7 +2,8 @@
 
   1. o QR da entrada abre sem sessao e grava o check-in (voluntario ou
      visitante); o mesmo WhatsApp na mesma edicao nao duplica; dado ruim e
-     sem o aceite da LGPD sao recusados;
+     sem o aceite da LGPD sao recusados; cada dia conta uma vez (o sabado
+     nao some quando a pessoa volta no domingo);
   2. a pagina das fotos nao pergunta nada: entrega o link (nulo enquanto a
      galeria nao estiver pronta);
   3. a planilha, o QR Code e o link sao so da coordenacao geral: o monitor e
@@ -14,7 +15,7 @@
 Rodar com:  python -m tests.test_visitantes
 """
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select
@@ -37,6 +38,7 @@ from app.models import (
     UsuarioEdicao,
     UsuarioInstituicao,
     Visitante,
+    VisitanteDia,
 )
 from app.seguranca.senhas import gerar_hash
 
@@ -187,6 +189,17 @@ def main() -> None:
         verifica("quem diz que nao e membro e visitante (tela azul)",
                  r.json().get("voluntario") is False, r.text)
 
+        dias = db.scalars(select(VisitanteDia).where(VisitanteDia.visitante_id == v.id)).all()
+        verifica("dois check-ins no mesmo dia contam um dia so", len(dias) == 1, str(len(dias)))
+        ontem = dias[0].data - timedelta(days=1)
+        dias[0].data = ontem; db.commit()
+        checkin(anon, cod, "Luana B.", "85988887777", membro=False)
+        db.expire_all()
+        datas = sorted(d.data for d in db.scalars(
+            select(VisitanteDia).where(VisitanteDia.visitante_id == v.id)))
+        verifica("voltar no outro dia soma o dia, sem apagar o anterior",
+                 len(datas) == 2 and datas[0] == ontem, str(datas))
+
         for desc, args in [
             ("WhatsApp sem DDD", {"whatsapp": "98888777"}),
             ("WhatsApp com digitos demais", {"whatsapp": "859888877771"}),
@@ -308,6 +321,19 @@ def main() -> None:
                  r.text[:120])
         r = cc.get("/visitantes/planilha", params={"edicao_id": edicao.id})
         verifica("planilha .xlsx", r.status_code == 200 and r.content[:2] == b"PK", str(r.status_code))
+        from io import BytesIO
+        from openpyxl import load_workbook
+        folha = load_workbook(BytesIO(r.content)).active
+        cab = [c.value for c in folha[1]]
+        luana = next(lin for lin in folha.iter_rows(min_row=2, values_only=True) if lin[0] == "Luana B.")
+        verifica("a planilha tem uma coluna por dia, preenchida nos dois para quem veio nos dois",
+                 len(cab) == 7 and all(luana[5:7]), f"{cab} {luana}")
+        r = cc.get("/visitantes", params={"edicao_id": edicao.id})
+        j = r.json()
+        lu = next(x for x in j["visitantes"] if x["nome"] == "Luana B.")
+        verifica("a lista diz os dias de cada um e os dias da edicao",
+                 len(lu["dias"]) == 2 and len(j["dias"]) == 2 and j["hoje"] == lu["dias"][1]["data"],
+                 str(j["dias"]))
 
         print("\nCada edicao com o seu QR Code")
         r = c27.get("/visitantes", params={"edicao_id": outra.id})

@@ -32,13 +32,26 @@ function dataIso(texto) {
   return `${m[3]}-${m[2]}-${m[1]}`;
 }
 
+/** "05/12": hoje no fuso do evento, como o check-in comeca ("05/12 às 18:42"). */
+function hojeNoEvento() {
+  return new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Fortaleza",
+    day: "2-digit",
+    month: "2-digit",
+  }).format(new Date());
+}
+
 // O ultimo check-in fica no aparelho: quem fecha a aba e le o QR de novo ve a
-// tela de confirmacao outra vez, sem preencher tudo. So conveniencia; se o
-// navegador nao deixar guardar, a pagina funciona igual.
+// tela de confirmacao outra vez, sem preencher tudo. Mas so no MESMO dia: o QR
+// e o mesmo no sabado e no domingo, e quem volta no outro dia faz um check-in
+// novo, que e o que conta aquele dia. So conveniencia; se o navegador nao
+// deixar guardar, a pagina funciona igual.
 function lerGuardado(codigo) {
   try {
     const g = JSON.parse(localStorage.getItem(GUARDADO) || "null");
-    return g && g.codigo === codigo ? g.checkin : null;
+    if (!g || g.codigo !== codigo) return null;
+    if (!String(g.checkin?.checkin_em ?? "").startsWith(hojeNoEvento())) return null;
+    return g.checkin;
   } catch {
     return null;
   }

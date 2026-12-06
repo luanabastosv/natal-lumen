@@ -33,7 +33,7 @@ from app.models.operacao import (
     InstituicaoDia,
     Programacao,
 )
-from app.models.visitantes import Visitante
+from app.models.visitantes import Visitante, VisitanteDia
 
 __all__ = [
     # operacao
@@ -59,6 +59,7 @@ __all__ = [
     "Kit",
     # visitantes
     "Visitante",
+    "VisitanteDia",
     # oracao
     "AveMaria",
     "Intercessao",

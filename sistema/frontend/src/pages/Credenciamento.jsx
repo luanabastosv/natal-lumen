@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import Button from "../components/core/Button.jsx";
-import { Entrada } from "../components/core/Campo.jsx";
+import { Entrada, Selecao } from "../components/core/Campo.jsx";
 import FaixaDeAbas from "../components/core/FaixaDeAbas.jsx";
 import Rabisco from "../components/core/Rabisco.jsx";
 import Carregando from "../components/feedback/Carregando.jsx";
@@ -10,6 +10,8 @@ import Modal from "../components/feedback/Modal.jsx";
 import { useNotificar } from "../contexts/useNotificar.js";
 import { useSessao } from "../contexts/useSessao.js";
 import useTelaEstreita from "../hooks/useTelaEstreita.js";
+import { rotuloDia } from "../utils/dinheiro.js";
+import { tomDoDia } from "../utils/dias.js";
 import {
   baixarPlanilhaVisitantes,
   baixarQrCode,
@@ -19,17 +21,22 @@ import {
 } from "../services/visitantes.js";
 import "./Credenciamento.css";
 
-const ABAS = [
-  { chave: "todos", rotulo: "Todos", filtra: () => true },
+const TIPOS = [
+  { chave: "todos", rotulo: "Voluntários e visitantes", filtra: () => true },
   { chave: "voluntarios", rotulo: "Voluntários", filtra: (v) => v.voluntario === true },
   { chave: "visitantes", rotulo: "Visitantes", filtra: (v) => v.voluntario !== true },
 ];
 
+const TODOS_OS_DIAS = "todos";
+
 /** Credenciamento do evento: quem leu o QR Code da entrada e fez o check-in,
  *  separado em voluntarios (membros ativos da Obra Lumen) e visitantes.
  *
- * Uma lista so, da edicao inteira: o QR Code da entrada e o mesmo nos dois
- * dias. Os dois QR Codes (entrada e fotos) e o link da galeria ficam numa
+ * Uma aba por dia do evento: o QR Code da entrada e o mesmo nos dois dias,
+ * e quem vem no sabado e no domingo faz o check-in nos dois e aparece nas
+ * duas abas (uma pessoa so na aba "Os dois dias").
+ *
+ * Os dois QR Codes (entrada e fotos) e o link da galeria ficam numa
  * janela a parte: sao preparados uma vez, e a tela do dia a dia e a lista.
  *
  * So a coordenacao geral do evento e a administracao geral (o backend
@@ -42,7 +49,8 @@ export default function Credenciamento() {
   const [erro, definirErro] = useState("");
   const [preparando, definirPreparando] = useState(false);
   const [baixando, definirBaixando] = useState(false);
-  const [aba, definirAba] = useState("todos");
+  const [tipoAtivo, definirTipo] = useState("todos");
+  const [diaEscolhido, definirDia] = useState(null);
 
   const carregar = useCallback(() => {
     if (!edicaoAtiva) return;
@@ -71,8 +79,22 @@ export default function Credenciamento() {
 
   const todos = dados?.visitantes ?? [];
   const n = todos.length;
-  const contagem = Object.fromEntries(ABAS.map((a) => [a.chave, todos.filter(a.filtra).length]));
-  const lista = todos.filter(ABAS.find((a) => a.chave === aba).filtra);
+  const dias = dados?.dias ?? [];
+  // Sem escolha, abre no dia de hoje, se hoje e dia do evento.
+  const dia =
+    diaEscolhido ?? (dias.some((d) => d.data === dados?.hoje) ? dados.hoje : TODOS_OS_DIAS);
+  const doDia = (d) => todos.filter((v) => v.dias.some((x) => x.data === d));
+  const doAba = dia === TODOS_OS_DIAS ? todos : doDia(dia);
+  const tipo = TIPOS.find((t) => t.chave === tipoAtivo);
+  const lista = doAba.filter(tipo.filtra);
+  const voluntarios = todos.filter((v) => v.voluntario === true).length;
+  // Na aba de um dia, a hora e a do check-in daquele dia.
+  const horaDoCheckin = (v) =>
+    dia === TODOS_OS_DIAS ? v.checkin_em : v.dias.find((x) => x.data === dia)?.checkin_em;
+  const nomeDia = (data) => {
+    const d = dias.find((x) => x.data === data);
+    return rotuloDia(data, d?.descricao);
+  };
 
   return (
     <div>
@@ -83,7 +105,7 @@ export default function Credenciamento() {
           <Rabisco className="pagina__onda" />
           <p className="pagina__lede">
             {dados && n > 0
-              ? `${n} ${n === 1 ? "check-in" : "check-ins"} pelo QR Code da entrada: ${contagem.voluntarios} ${contagem.voluntarios === 1 ? "voluntário" : "voluntários"} e ${contagem.visitantes} ${contagem.visitantes === 1 ? "visitante" : "visitantes"}.`
+              ? `${n} ${n === 1 ? "pessoa" : "pessoas"} pelo QR Code da entrada: ${voluntarios} ${voluntarios === 1 ? "voluntário" : "voluntários"} e ${n - voluntarios} ${n - voluntarios === 1 ? "visitante" : "visitantes"}. Quem veio nos dois dias aparece nos dois.`
               : "Quem leu o QR Code da entrada e fez o check-in no evento."}
           </p>
         </div>
@@ -123,27 +145,60 @@ export default function Credenciamento() {
       ) : (
         <>
           <FaixaDeAbas reiniciarEm={edicaoAtiva}>
-            {ABAS.map((a) => (
-              <button
-                key={a.chave}
-                type="button"
-                role="tab"
-                aria-selected={aba === a.chave}
-                className={`aba ${aba === a.chave ? "aba--ativa" : ""}`}
-                onClick={() => definirAba(a.chave)}
-              >
-                <span>{a.rotulo}</span>
-                <span className="aba__contagem">
-                  {contagem[a.chave]} {contagem[a.chave] === 1 ? "pessoa" : "pessoas"}
-                </span>
-              </button>
-            ))}
+            {[...dias.map((d) => d.data), TODOS_OS_DIAS].map((d) => {
+              const qtd = d === TODOS_OS_DIAS ? n : doDia(d).length;
+              const info = dias.find((x) => x.data === d);
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  role="tab"
+                  aria-selected={dia === d}
+                  className={`aba ${dia === d ? "aba--ativa" : ""}`}
+                  onClick={() => definirDia(d)}
+                >
+                  <span>
+                    {d !== TODOS_OS_DIAS
+                      ? nomeDia(d)
+                      : dias.length === 2
+                        ? "Os dois dias"
+                        : "Todos os dias"}
+                    {d !== TODOS_OS_DIAS && (
+                      <span className={`aba__ponto dia--${tomDoDia(info?.descricao)}`} />
+                    )}
+                  </span>
+                  <span className="aba__contagem">
+                    {qtd} {qtd === 1 ? "pessoa" : "pessoas"}
+                  </span>
+                </button>
+              );
+            })}
           </FaixaDeAbas>
+
+          <div className="barra-acoes">
+            <Selecao
+              aria-label="Voluntários ou visitantes"
+              value={tipoAtivo}
+              onChange={(e) => definirTipo(e.target.value)}
+            >
+              {TIPOS.map((t) => (
+                <option key={t.chave} value={t.chave}>
+                  {t.rotulo} ({doAba.filter(t.filtra).length})
+                </option>
+              ))}
+            </Selecao>
+          </div>
 
           {lista.length === 0 ? (
             <EmptyState
-              titulo={aba === "voluntarios" ? "Nenhum voluntário ainda" : "Nenhum visitante ainda"}
-              corpo="Quando alguém deste grupo fizer o check-in, aparece aqui."
+              titulo={
+                tipoAtivo === "voluntarios"
+                  ? "Nenhum voluntário ainda"
+                  : tipoAtivo === "visitantes"
+                    ? "Nenhum visitante ainda"
+                    : "Ninguém neste dia ainda"
+              }
+              corpo="Quando alguém fizer o check-in neste dia, aparece aqui."
             />
           ) : (
             <div className={estreita ? "" : "tabela-rolagem"}>
@@ -153,10 +208,11 @@ export default function Credenciamento() {
                 <thead>
                   <tr>
                     <th>Nome</th>
-                    {aba === "todos" && <th>Tipo</th>}
+                    {tipoAtivo === "todos" && <th>Tipo</th>}
                     {!estreita && <th>WhatsApp</th>}
                     {!estreita && <th>Idade</th>}
                     {!estreita && <th>Nascimento</th>}
+                    {!estreita && dias.length > 1 && <th>Dias</th>}
                     <th>Check-in</th>
                   </tr>
                 </thead>
@@ -166,8 +222,8 @@ export default function Credenciamento() {
                       <td className="credenciamento__nome" title={v.nome}>
                         {v.nome}
                       </td>
-                      {aba === "todos" && (
-                        <td className="credenciamento__fixo">{tipo(v.voluntario)}</td>
+                      {tipoAtivo === "todos" && (
+                        <td className="credenciamento__fixo">{tipoDe(v.voluntario)}</td>
                       )}
                       {!estreita && <td className="credenciamento__fixo">{v.celular}</td>}
                       {!estreita && (
@@ -178,7 +234,12 @@ export default function Credenciamento() {
                       {!estreita && (
                         <td className="credenciamento__fixo">{v.nascimento ?? "—"}</td>
                       )}
-                      <td className="credenciamento__fixo">{v.checkin_em}</td>
+                      {!estreita && dias.length > 1 && (
+                        <td className="credenciamento__fixo">
+                          {v.dias.map((x) => nomeDia(x.data)).join(" e ") || "—"}
+                        </td>
+                      )}
+                      <td className="credenciamento__fixo">{horaDoCheckin(v)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -191,7 +252,7 @@ export default function Credenciamento() {
   );
 }
 
-function tipo(voluntario) {
+function tipoDe(voluntario) {
   if (voluntario === null || voluntario === undefined) return "—";
   return voluntario ? "Voluntário" : "Visitante";
 }

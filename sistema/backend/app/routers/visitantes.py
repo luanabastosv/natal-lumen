@@ -32,6 +32,7 @@ import qrcode.image.svg
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
+from openpyxl.utils import get_column_letter
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -39,7 +40,7 @@ from sqlalchemy.orm import Session
 
 from app.config import config
 from app.database import get_db
-from app.models import Apadrinhamento, Crianca, Edicao, Visitante
+from app.models import Apadrinhamento, Crianca, DiaEvento, Edicao, Visitante, VisitanteDia
 from app.models.tipos import TipoApadrinhamento
 from app.seguranca.dependencias import Contexto
 from app.servicos.apadrinhamento import CONFIRMADO
@@ -133,6 +134,19 @@ MENSAGEM_AJUDA = (
 )
 
 
+class DiaCheckin(BaseModel):
+    data: str  # "2026-12-05"
+    checkin_em: str  # "05/12 18:42"
+
+
+class DiaDaLista(BaseModel):
+    """Um dia que a tela separa: os dias do evento da edicao, e mais qualquer
+    outro dia em que alguem fez o check-in (um teste antes do evento)."""
+
+    data: str
+    descricao: str | None
+
+
 class VisitanteOut(BaseModel):
     id: int
     nome: str
@@ -142,6 +156,8 @@ class VisitanteOut(BaseModel):
     # Nulo so nas linhas antigas, de antes do credenciamento.
     voluntario: bool | None
     checkin_em: str
+    # Os dias em que a pessoa fez o check-in, em ordem.
+    dias: list[DiaCheckin]
 
 
 class Visitantes(BaseModel):
@@ -149,6 +165,8 @@ class Visitantes(BaseModel):
     endereco_credenciamento: str
     endereco_fotos: str
     link_fotos: str | None
+    hoje: str
+    dias: list[DiaDaLista]
     visitantes: list[VisitanteOut]
 
 
@@ -269,6 +287,29 @@ def _whatsapp_ajuda() -> str | None:
     return f"https://wa.me/{numero}?text={quote(MENSAGEM_AJUDA)}"
 
 
+def _dias_por_visitante(db: Session, edicao_id: int) -> dict[int, list[VisitanteDia]]:
+    linhas = db.scalars(
+        select(VisitanteDia)
+        .join(Visitante, Visitante.id == VisitanteDia.visitante_id)
+        .where(Visitante.edicao_id == edicao_id)
+        .order_by(VisitanteDia.data)
+    ).all()
+    por: dict[int, list[VisitanteDia]] = {}
+    for d in linhas:
+        por.setdefault(d.visitante_id, []).append(d)
+    return por
+
+
+def _dias_da_lista(db: Session, edicao_id: int, por_visitante) -> list[DiaDaLista]:
+    """Os dias do evento da edicao, mais os dias de check-in fora deles."""
+    nomes = {
+        d.data: d.descricao
+        for d in db.scalars(select(DiaEvento).where(DiaEvento.edicao_id == edicao_id))
+    }
+    datas = set(nomes) | {d.data for dias in por_visitante.values() for d in dias}
+    return [DiaDaLista(data=d.isoformat(), descricao=nomes.get(d)) for d in sorted(datas)]
+
+
 # ------------------------------------------------------------------ publico
 @router.get("/publico/{codigo}", response_model=EdicaoPublica)
 def edicao_publica(codigo: str, db: BD):
@@ -284,7 +325,9 @@ def credenciar(codigo: str, dados: Credenciamento, db: BD):
     """O check-in pelo QR Code da entrada. Sem sessao.
 
     O mesmo WhatsApp na mesma edicao atualiza a linha, sem duplicar: e a mesma
-    pessoa voltando no outro dia, ou corrigindo um dado.
+    pessoa voltando no outro dia, ou corrigindo um dado. O dia de hoje (no
+    fuso do evento) entra em `visitante_dias`: voltar no domingo soma o
+    domingo, sem apagar o sabado; ler de novo no mesmo dia nao soma nada.
     """
     edicao = _edicao_por_codigo(db, codigo)
     agora = datetime.now(UTC)
@@ -295,10 +338,16 @@ def credenciar(codigo: str, dados: Credenciamento, db: BD):
         "consentimento_em": agora,
         "checkin_em": agora,
     }
-    db.execute(
+    visitante_id = db.scalar(
         insert(Visitante)
         .values(edicao_id=edicao.id, celular=dados.whatsapp, **campos)
         .on_conflict_do_update(constraint="uq_visitantes_edicao_celular", set_=campos)
+        .returning(Visitante.id)
+    )
+    db.execute(
+        insert(VisitanteDia)
+        .values(visitante_id=visitante_id, data=agora.astimezone(FUSO).date(), checkin_em=agora)
+        .on_conflict_do_nothing(constraint="uq_visitante_dias")
     )
     db.commit()
     return CheckinFeito(
@@ -342,12 +391,15 @@ def listar(edicao_id: int, db: BD, ctx: Contexto):
             func.coalesce(Visitante.checkin_em, Visitante.criado_em).desc(), Visitante.id.desc()
         )
     ).all()
+    por_dia = _dias_por_visitante(db, edicao_id)
 
     return Visitantes(
         codigo_fotos=edicao.codigo_fotos,
         endereco_credenciamento=_endereco_qr(edicao.codigo_fotos, "credenciamento"),
         endereco_fotos=_endereco_qr(edicao.codigo_fotos, "fotos"),
         link_fotos=edicao.link_fotos,
+        hoje=datetime.now(FUSO).date().isoformat(),
+        dias=_dias_da_lista(db, edicao_id, por_dia),
         visitantes=[
             VisitanteOut(
                 id=v.id,
@@ -357,6 +409,10 @@ def listar(edicao_id: int, db: BD, ctx: Contexto):
                 idade=_idade(v.nascimento),
                 voluntario=v.voluntario,
                 checkin_em=_quando(v.checkin_em or v.criado_em),
+                dias=[
+                    DiaCheckin(data=d.data.isoformat(), checkin_em=_quando(d.checkin_em))
+                    for d in por_dia.get(v.id, [])
+                ],
             )
             for v in visitantes
         ],
@@ -418,16 +474,25 @@ def baixar_planilha(edicao_id: int, db: BD, ctx: Contexto):
     """A planilha (.xlsx) do credenciamento da edicao."""
     edicao = _edicao_do_painel(db, ctx, edicao_id)
 
+    por_dia = _dias_por_visitante(db, edicao_id)
+    dias = _dias_da_lista(db, edicao_id, por_dia)
+
     livro = Workbook()
     aba = livro.active
     aba.title = "Credenciamento"
-    aba.append(["Nome", "Tipo", "WhatsApp", "Idade", "Nascimento", "Check-in"])
+    # Uma coluna por dia, com a hora do check-in daquele dia: quem veio nos
+    # dois tem as duas preenchidas.
+    aba.append(
+        ["Nome", "Tipo", "WhatsApp", "Idade", "Nascimento"]
+        + [d.descricao or date.fromisoformat(d.data).strftime("%d/%m") for d in dias]
+    )
     for c in aba[1]:
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", fgColor="153377")
     for v in db.scalars(
         select(Visitante).where(Visitante.edicao_id == edicao_id).order_by(Visitante.criado_em)
     ):
+        veio = {d.data.isoformat(): d for d in por_dia.get(v.id, [])}
         aba.append(
             [
                 v.nome,
@@ -435,11 +500,17 @@ def baixar_planilha(edicao_id: int, db: BD, ctx: Contexto):
                 _celular_formatado(v.celular),
                 _idade(v.nascimento) if v.nascimento else "",
                 v.nascimento.strftime("%d/%m/%Y") if v.nascimento else "",
-                (v.checkin_em or v.criado_em).astimezone(FUSO).strftime("%d/%m/%Y %H:%M"),
+            ]
+            + [
+                veio[d.data].checkin_em.astimezone(FUSO).strftime("%d/%m/%Y %H:%M")
+                if d.data in veio
+                else ""
+                for d in dias
             ]
         )
-    for coluna, largura in zip("ABCDEF", (38, 14, 18, 8, 14, 18), strict=True):
-        aba.column_dimensions[coluna].width = largura
+    larguras = [38, 14, 18, 8, 14] + [18] * len(dias)
+    for i, largura in enumerate(larguras):
+        aba.column_dimensions[get_column_letter(i + 1)].width = largura
 
     registrar(
         db, "baixar_planilha_visitantes", usuario_id=ctx.usuario.id, detalhes={"edicao_id": edicao_id}
