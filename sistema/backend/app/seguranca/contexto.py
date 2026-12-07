@@ -23,6 +23,7 @@ from sqlalchemy import select
 from app.models import Crianca, Perfil, Usuario, UsuarioEdicao
 from app.seeds.perfis_permissoes import (
     PERFIL_COORDENACAO,
+    PERFIS_COORDENACAO,
     PERFIS_DEPOIS_DO_EVENTO,
     PERFIS_FILTRADOS_POR_CRIANCA,
     PERFIS_FILTRADOS_POR_INSTITUICAO,
@@ -189,8 +190,8 @@ class ContextoAcesso:
         )
 
     def e_coordenacao_geral(self, edicao_id: int) -> bool:
-        """Se, nesta edicao, o usuario e a coordenacao geral do evento (ou a
-        administracao geral).
+        """Se o usuario coordena esta edicao: a coordenacao geral, a coordenacao
+        da edicao ou a administracao geral.
 
         Pelo NOME do perfil, e nao por permissao: a coordenacao da captacao
         tem quase as mesmas permissoes, e ha telas (o lembrete aos padrinhos,
@@ -199,7 +200,13 @@ class ContextoAcesso:
         """
         if self.admin_geral:
             return True
-        return any(v.edicao_id == edicao_id and v.perfil == PERFIL_COORDENACAO for v in self.vinculos)
+        return any(v.edicao_id == edicao_id and v.perfil in PERFIS_COORDENACAO for v in self.vinculos)
+
+    @property
+    def coordenacao_geral(self) -> bool:
+        """A coordenacao GERAL (a de todas as edicoes), ou a administracao.
+        So ela nomeia e mexe na coordenacao de uma edicao."""
+        return self.admin_geral or any(v.perfil == PERFIL_COORDENACAO for v in self.vinculos)
 
     def so_proprias_criancas(self, edicao_id: int) -> bool:
         """Se, nesta edicao, o usuario so alcanca as criancas atribuidas a ele.

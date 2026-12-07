@@ -192,10 +192,12 @@ def main() -> None:
 
         print("\nCriacao de usuarios")
         # O coordenador precisa de vinculo para gerenciar; so o admin pode dar.
+        # Desde 07/12/2026 a coordenacao recortada e a DA EDICAO: a geral esta
+        # em tudo (ver "A coordenacao geral esta em todas as edicoes").
         r = ca.post(f"/usuarios/{coord.id}/vinculos", json={
-            "edicao_id": ed_for["id"], "perfil_id": perfis["Coordenacao"].id, "instituicoes": [],
+            "edicao_id": ed_for["id"], "perfil_id": perfis["Coordenacao da edicao"].id, "instituicoes": [],
         })
-        verifica("admin torna alguem coordenador", r.status_code == 201, r.text[:140])
+        verifica("admin nomeia a coordenacao da edicao", r.status_code == 201, r.text[:140])
 
         r = ca.post(
             "/usuarios",
@@ -232,6 +234,11 @@ def main() -> None:
             "vinculo": {"edicao_id": ed_for["id"], "perfil_id": perfis["Coordenacao"].id, "instituicoes": []},
         })
         verifica("coordenacao NAO cria outro coordenador", r.status_code == 403, str(r.status_code))
+        r = cc.post("/usuarios", json={
+            "dados": {"nome": f"{MARCA} Outro Coord Ed", "email": f"{MARCA.lower()}.oce@exemplo.org"},
+            "vinculo": {"edicao_id": ed_for["id"], "perfil_id": perfis["Coordenacao da edicao"].id, "instituicoes": []},
+        })
+        verifica("nem outra coordenacao da edicao (e da geral)", r.status_code == 403, str(r.status_code))
 
         r = cc.post("/usuarios", json={
             "dados": {"nome": f"{MARCA} Comissario", "email": f"{MARCA.lower()}.com@exemplo.org"},
@@ -352,41 +359,59 @@ def main() -> None:
         print("\nMonitor responsavel da instituicao")
         base_a = f"/edicoes/{ed_for['id']}/instituicoes/{inst_a['id']}"
         base_b = f"/edicoes/{ed_for['id']}/instituicoes/{inst_b['id']}"
-        r = cc.get(f"{base_a}/monitores")
+        r = ca.get(f"{base_a}/monitores")
         opcoes = r.json() if r.status_code == 200 else []
         verifica("as opcoes sao os monitores atribuidos a instituicao",
                  [o["nome"].lower() for o in opcoes] == [f"{MARCA} Monitor".lower()], r.text[:140])
         verifica("ninguem nasce responsavel", not any(o["responsavel"] for o in opcoes))
 
-        r = cc.get(f"{base_b}/monitores")
+        r = ca.get(f"{base_b}/monitores")
         verifica("instituicao sem monitor nao tem opcao (comissario nao conta)",
                  r.status_code == 200 and r.json() == [], r.text[:140])
 
         if comissario:
-            r = cc.put(f"{base_b}/monitor-responsavel", json={"usuario_id": comissario["id"]})
+            r = ca.put(f"{base_b}/monitor-responsavel", json={"usuario_id": comissario["id"]})
             verifica("recusa responsavel que nao e monitor da instituicao",
                      r.status_code == 422, str(r.status_code))
 
         if criado:
             monitor_id = criado["usuario"]["id"]
-            r = cc.put(f"{base_b}/monitor-responsavel", json={"usuario_id": monitor_id})
+            r = ca.put(f"{base_b}/monitor-responsavel", json={"usuario_id": monitor_id})
             verifica("recusa monitor de OUTRA instituicao", r.status_code == 422, str(r.status_code))
 
-            r = cc.put(f"{base_a}/monitor-responsavel", json={"usuario_id": monitor_id})
-            verifica("coordenacao escolhe o monitor responsavel",
+            r = ca.put(f"{base_a}/monitor-responsavel", json={"usuario_id": monitor_id})
+            verifica("a administracao escolhe o monitor responsavel",
                      r.status_code == 200 and r.json()[0]["responsavel"] is True, r.text[:140])
 
-            r = cc.get("/instituicoes", params={"edicao_id": ed_for["id"]})
+            r = ca.get("/instituicoes", params={"edicao_id": ed_for["id"]})
             linha = next((i for i in r.json() if i["id"] == inst_a["id"]), {})
             verifica("a lista traz o monitor responsavel",
                      (linha.get("monitor_responsavel") or "").lower() == f"{MARCA} Monitor".lower(), str(linha)[:160])
 
             r = cc.put(f"/edicoes/{ed_cau['id']}/instituicoes/{inst_a['id']}/monitor-responsavel",
                        json={"usuario_id": monitor_id})
+            r2 = cc.put(f"{base_a}/monitor-responsavel", json={"usuario_id": None})
+            verifica("a coordenacao da edicao mexe nas instituicoes da edicao dela",
+                     r2.status_code == 200, str(r2.status_code))
+            r2 = cc.patch(f"/instituicoes/{inst_a['id']}", json={"responsavel": "Irma Teste"})
+            verifica("e no contato da instituicao", r2.status_code == 200, r2.text[:140])
+            r2 = cc.patch(f"/instituicoes/{inst_a['id']}",
+                          json={"nome": f"{MARCA} Escola A", "responsavel": "Irma Teste 2"})
+            verifica("mandar o mesmo nome junto (a tela manda) passa", r2.status_code == 200, r2.text[:140])
+            r2 = cc.patch(f"/instituicoes/{inst_a['id']}", json={"nome": f"{MARCA} Escola Renomeada"})
+            verifica("mas NAO renomeia: vale para todas as edicoes (403)", r2.status_code == 403, str(r2.status_code))
+            r2 = cc.patch(f"/instituicoes/{inst_a['id']}", json={"sigla": "QQ"})
+            verifica("nem troca a sigla (403)", r2.status_code == 403, str(r2.status_code))
+            r2 = cc.patch(f"/instituicoes/{inst_a['id']}", json={"ativo": False})
+            verifica("nem desativa (403)", r2.status_code == 403, str(r2.status_code))
+            r2 = cc.delete(f"/instituicoes/{inst_a['id']}?confirmar=true")
+            verifica("nem apaga instituicao da propria cidade (403)", r2.status_code == 403, str(r2.status_code))
+            r2 = cc.post("/instituicoes", json={"cidade_id": fortaleza["id"], "nome": f"{MARCA} Escola Nova Ed"})
+            verifica("mas cadastra instituicao nova", r2.status_code == 201, r2.text[:140])
             verifica("coordenacao NAO mexe na edicao de outra cidade",
                      r.status_code in (403, 404), str(r.status_code))
 
-            r = cc.put(f"{base_a}/monitor-responsavel", json={"usuario_id": None})
+            r = ca.put(f"{base_a}/monitor-responsavel", json={"usuario_id": None})
             verifica("tira o monitor responsavel",
                      r.status_code == 200 and not r.json()[0]["responsavel"], r.text[:140])
 
@@ -441,10 +466,9 @@ def main() -> None:
             )
             verifica("o acesso dele saiu junto", sobrou == 0, str(sobrou))
 
-        print("\nA coordenacao e da cidade, e nao do ano")
-        # Fortaleza abre 2027. A coordenacao de 2026 tem de entrar sozinha: a
-        # cidade e a mesma, e sem isto o ano abriria sem ninguem podendo
-        # cadastrar coisa alguma ate a administracao geral se lembrar dela.
+        print("\nA coordenacao geral esta em todas as edicoes")
+        # Fortaleza abre 2027. A coordenacao DA EDICAO de 2026 nao vai junto:
+        # ela e de uma edicao so.
         r = ca.post("/edicoes", json={
             "cidade_id": fortaleza["id"], "ano": 2027,
             "nome": f"{MARCA} Fortaleza 2027", "valor_cesta": "130.00", "valor_festa": "70.00",
@@ -455,45 +479,67 @@ def main() -> None:
         if ed_for27:
             r = cc.get("/edicoes")
             anos = sorted(e["ano"] for e in r.json())
-            verifica("a edicao nova ja nasce com a coordenacao da cidade dentro",
-                     anos == [2026, 2027], str(anos))
+            verifica("a coordenacao da edicao NAO entra na edicao nova", anos == [2026], str(anos))
 
-            # E o caminho de ida: nomear numa edicao nomeia na cidade inteira.
             r = ca.post("/usuarios", json={
-                "dados": {"nome": f"{MARCA} Coord 2", "email": f"{MARCA.lower()}.coord2@exemplo.org"},
+                "dados": {"nome": f"{MARCA} Coord Geral", "email": f"{MARCA.lower()}.coord2@exemplo.org"},
                 "vinculo": {
                     "edicao_id": ed_for27["id"],
                     "perfil_id": perfis["Coordenacao"].id,
                     "instituicoes": [],
                 },
             })
-            verifica("admin nomeia uma segunda coordenacao", r.status_code == 201, r.text[:160])
+            verifica("admin nomeia uma coordenacao geral", r.status_code == 201, r.text[:160])
             coord2 = r.json()["usuario"] if r.status_code == 201 else None
 
             if coord2:
-                anos = sorted(v["ano"] for v in coord2["vinculos"])
-                verifica("nomear numa edicao vale em todas as edicoes ativas da cidade",
-                         anos == [2026, 2027], str(anos))
-                verifica("e nao encosta em cidade nenhuma alem da dela",
-                         {v["cidade"] for v in coord2["vinculos"]} == {f"{MARCA} Fortaleza"},
-                         str([v["cidade"] for v in coord2["vinculos"]]))
+                eds = {v["edicao_id"] for v in coord2["vinculos"]}
+                verifica("a geral entra em todas as edicoes ativas, de todas as cidades",
+                         {ed_for["id"], ed_for27["id"], ed_cau["id"]} <= eds, str(eds))
 
-                # O acesso e um so: suspender numa edicao suspende na cidade.
-                v26 = next(v for v in coord2["vinculos"] if v["ano"] == 2026)
+                # E toda edicao nova ja nasce com ela.
+                r = ca.post("/edicoes", json={
+                    "cidade_id": caucaia["id"], "ano": 2027,
+                    "nome": f"{MARCA} Caucaia 2027", "valor_cesta": "130.00", "valor_festa": "70.00",
+                })
+                ed_cau27 = r.json() if r.status_code == 201 else {}
+                db.expire_all()
+                tem = db.scalar(select(func.count()).select_from(UsuarioEdicao).where(
+                    UsuarioEdicao.usuario_id == coord2["id"],
+                    UsuarioEdicao.edicao_id == ed_cau27.get("id"),
+                ))
+                verifica("edicao nova, de outra cidade, ja nasce com a geral", tem == 1, str(tem))
+
+                # A geral nomeia a coordenacao de uma edicao.
+                cg = TestClient(app)
+                u2 = db.get(Usuario, coord2["id"])
+                u2.senha_hash = gerar_hash(SENHA)
+                db.commit()
+                entrar(cg, coord2["email"])
+                r = cg.post("/usuarios", json={
+                    "dados": {"nome": f"{MARCA} Coord Adol", "email": f"{MARCA.lower()}.adol@exemplo.org"},
+                    "vinculo": {"edicao_id": ed_for27["id"],
+                                "perfil_id": perfis["Coordenacao da edicao"].id, "instituicoes": []},
+                })
+                verifica("a geral nomeia a coordenacao da edicao", r.status_code == 201, r.text[:160])
+                if r.status_code == 201:
+                    vs = r.json()["usuario"]["vinculos"]
+                    verifica("e ela fica so naquela edicao",
+                             [v["edicao_id"] for v in vs] == [ed_for27["id"]], str(vs))
+
+                # O acesso da geral e um so: suspender numa edicao suspende em todas.
+                v26 = next(v for v in coord2["vinculos"] if v["edicao_id"] == ed_for["id"])
                 r = ca.patch(
                     f"/usuarios/{coord2['id']}/vinculos/{v26['id']}", json={"ativo": False}
                 )
-                ativos = [v["ativo"] for v in r.json()["vinculos"]] if r.status_code == 200 else []
-                verifica("suspender a coordenacao numa edicao suspende na cidade",
-                         ativos == [False, False], str(ativos))
+                ativos = {v["ativo"] for v in r.json()["vinculos"]} if r.status_code == 200 else set()
+                verifica("suspender a geral numa edicao suspende em todas", ativos == {False}, str(ativos))
 
-                # E justamente por alcancar a cidade inteira, isso nao e de
-                # quem coordena: e de quem nomeia a coordenacao.
                 r = cc.patch(
                     f"/usuarios/{coord2['id']}/vinculos/{v26['id']}", json={"ativo": True}
                 )
-                verifica("coordenacao NAO mexe no acesso de outra coordenacao",
-                         r.status_code == 403, str(r.status_code))
+                verifica("a coordenacao da edicao NAO mexe no acesso da geral",
+                         r.status_code in (403, 404), str(r.status_code))
 
         print("\nCSRF continua valendo nestas rotas")
         sem_csrf = TestClient(app)
@@ -645,7 +691,8 @@ def main() -> None:
 
         r = ca.get(f"/cidades/{caucaia['id']}/dependencias")
         conta = {i["chave"]: i["quantidade"] for i in r.json().get("itens", [])}
-        verifica("conta a edicao da cidade", conta.get("edicoes") == 1, str(conta))
+        # Duas: a de 2026 e a de 2027, aberta na parte da coordenacao geral.
+        verifica("conta as edicoes da cidade", conta.get("edicoes") == 2, str(conta))
         verifica("conta a instituicao da cidade", conta.get("instituicoes") == 1, str(conta))
 
         r = ca.delete(f"/cidades/{caucaia['id']}?confirmar=true")

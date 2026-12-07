@@ -41,15 +41,21 @@ export function pedeGrupo(perfil) {
   return PERFIS_COM_GRUPO.includes(perfil?.nome);
 }
 
-/** A coordenacao e o unico perfil de CIDADE, e nao de edicao.
+/** A coordenacao GERAL e o unico perfil que nao e de uma edicao so.
  *
- *  Quem coordena uma cidade coordena tudo o que esta aberto nela: o servidor
- *  repete o vinculo em todas as edicoes ativas daquela cidade e poe a
- *  coordenacao dentro de toda edicao nova. A tela escolhe uma edicao como
- *  sempre — mas precisa avisar que a escolha vale mais largo do que parece.
+ *  Desde 07/12/2026 ela esta em tudo: o servidor repete o vinculo em todas as
+ *  edicoes ativas de todas as cidades e poe a geral dentro de toda edicao
+ *  nova. A tela escolhe uma edicao como sempre — mas precisa avisar que a
+ *  escolha vale mais largo do que parece.
+ *
+ *  A coordenacao DA EDICAO ve o mesmo que a geral, so na edicao dela, e e
+ *  nomeada pela geral (ou pela administracao).
  */
 export const PERFIL_COORDENACAO = "Coordenacao";
+export const PERFIL_COORDENACAO_EDICAO = "Coordenacao da edicao";
+export const PERFIS_COORDENACAO = [PERFIL_COORDENACAO, PERFIL_COORDENACAO_EDICAO];
 
+/** Vale em todas as edicoes (o nome ficou de quando era "a cidade inteira"). */
 export function valeCidadeInteira(perfil) {
   return perfil?.nome === PERFIL_COORDENACAO;
 }
@@ -62,7 +68,8 @@ export function valeCidadeInteira(perfil) {
  * vez de sumir.
  */
 const ROTULOS = {
-  Coordenacao: "Coordenação",
+  Coordenacao: "Coordenação geral",
+  "Coordenacao da edicao": "Coordenação da edição",
   // O comissariado tambem e um par, como a monitoria: quem coordena a captacao
   // alcanca a edicao inteira e distribui a lista; o comissario responde pelas
   // criancas no nome dele.

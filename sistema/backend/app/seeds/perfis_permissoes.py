@@ -131,7 +131,17 @@ SO_DA_INTERCESSAO = ("interceder",)
 # As monitorias seguem sem — o painel delas ainda esta por definir.
 PERFIS: dict[str, tuple[str, tuple[str, ...]]] = {
     "Coordenacao": (
-        "Coordenacao da cidade: todas as permissoes, em todas as edicoes dela",
+        "Coordenacao geral: todas as permissoes, em todas as edicoes de todas as cidades",
+        tuple(p for p in PERMISSOES if p not in SO_DA_INTERCESSAO),
+    ),
+    # Desde 07/12/2026: a coordenacao de UMA edicao (o Natal Lumen dos
+    # adolescentes tem a sua), que responde a coordenacao geral. Tem as mesmas
+    # permissoes da geral, mas so na edicao dela: nas configuracoes, usuarios e
+    # instituicoes (dias do evento, dia de cada instituicao, monitor
+    # responsavel); cidades e edicoes ficam com a administracao. Sem
+    # coordenacao da edicao, quem coordena e a geral, que esta em todas.
+    "Coordenacao da edicao": (
+        "Coordena uma edicao: tudo o que a coordenacao geral ve, so nesta edicao",
         tuple(p for p in PERMISSOES if p not in SO_DA_INTERCESSAO),
     ),
     # O comissariado se parte em dois desde 01/10/2026, pelo mesmo motivo da
@@ -232,9 +242,9 @@ PERFIS_COM_GRUPO = ("Comissarios - comissario",)
 #   PERFIL_COMISSARIO   quem aparece como responsavel por uma crianca
 #                       (criancas.comissario_id) — ao lado da coordenacao e da
 #                       administracao geral, que tambem assumem crianca.
-#   PERFIL_COORDENACAO  o alcance de cidade inteira: o vinculo da coordenacao e
-#                       repetido em todas as edicoes ativas da cidade, e a
-#                       edicao nova ja nasce com ela dentro. Quem cuida disso e
+#   PERFIL_COORDENACAO  a coordenacao GERAL, que alcanca tudo: o vinculo dela e
+#                       repetido em todas as edicoes ativas de todas as
+#                       cidades, e toda edicao nova ja nasce com ela dentro. Quem cuida disso e
 #                       app/servicos/coordenacao.py. E tambem quem dispara o
 #                       lembrete do evento (routers/lembretes.py), que e da
 #                       coordenacao geral e de mais ninguem.
@@ -246,6 +256,10 @@ PERFIS_COMISSARIADO = ("Comissarios - coordenacao", "Comissarios - comissario")
 # e filtrado crianca a crianca.
 PERFIL_COMISSARIO = "Comissarios - comissario"
 PERFIL_COORDENACAO = "Coordenacao"
+# A coordenacao de uma edicao so (ver o perfil acima). Junto com a geral, e
+# quem "coordena a edicao" nas telas que sao so da coordenacao.
+PERFIL_COORDENACAO_EDICAO = "Coordenacao da edicao"
+PERFIS_COORDENACAO = (PERFIL_COORDENACAO, PERFIL_COORDENACAO_EDICAO)
 PERFIL_INTERCESSAO = "Intercessao"
 PERFIL_APADRINHAMENTO_ONLINE = "Apadrinhamento online"
 
@@ -254,7 +268,7 @@ PERFIL_APADRINHAMENTO_ONLINE = "Apadrinhamento online"
 # agradecimento e o feedback, sem numero nem nome de crianca (pedido dela em
 # 07/12/2026, depois de uma monitora ainda ver as criancas e os cartoes da
 # instituicao dela).
-PERFIS_DEPOIS_DO_EVENTO = (PERFIL_COORDENACAO, PERFIL_APADRINHAMENTO_ONLINE)
+PERFIS_DEPOIS_DO_EVENTO = (*PERFIS_COORDENACAO, PERFIL_APADRINHAMENTO_ONLINE)
 PERMISSOES_DEPOIS_DO_EVENTO: frozenset[str] = frozenset()
 
 

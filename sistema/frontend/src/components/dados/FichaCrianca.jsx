@@ -39,7 +39,9 @@ export default function FichaCrianca({ criancaId, aoFechar, podeEditar = false, 
   // A coordenacao geral do evento (e a administracao geral): sao as unicas
   // que leem, na ficha, o recado que o comissario deixou sobre a crianca.
   const { usuario, vinculoAtivo } = useSessao();
-  const coordenacaoGeral = Boolean(usuario?.admin_geral) || vinculoAtivo?.perfil === "Coordenacao";
+  const coordenacaoGeral =
+    Boolean(usuario?.admin_geral) ||
+    ["Coordenacao", "Coordenacao da edicao"].includes(vinculoAtivo?.perfil);
 
   /** Vai e volta: quem desistiu pode mudar de ideia ate a vespera. */
   async function alternarDesistencia() {

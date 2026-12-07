@@ -274,6 +274,34 @@ def _passar_codigos_para(db: Session, inst: Instituicao, antiga: str, nova: str)
     return len(trocas)
 
 
+# O cadastro da instituicao e da CIDADE: o mesmo serve ao Natal Lumen e ao dos
+# adolescentes. Renomear, trocar a sigla (o prefixo do codigo das criancas),
+# desativar e apagar mudam as duas edicoes de uma vez, e apagar leva as
+# criancas de todas. Por isso ficam com a coordenacao geral e a administracao;
+# a coordenacao da edicao cria instituicao, mexe no contato e em tudo o que e
+# da edicao (dia, onibus, monitor responsavel). Pedido dela em 07/12/2026.
+_SO_DA_GERAL = ("nome", "sigla", "ativo")
+
+
+def _so_a_geral_mexe_no_cadastro(ctx: ContextoAcesso, inst: Instituicao, mudancas: dict) -> None:
+    if ctx.coordenacao_geral:
+        return
+    def norm(campo, v):
+        if v is None:
+            return None
+        return v.strip().upper() if campo == "sigla" else (v.strip() if isinstance(v, str) else v)
+    mexe = [
+        c for c in _SO_DA_GERAL
+        if c in mudancas and norm(c, mudancas[c]) != norm(c, getattr(inst, c))
+    ]
+    if mexe:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Nome, sigla e ativar/desativar a instituicao valem para todas as edicoes "
+            "da cidade: so a coordenacao geral muda.",
+        )
+
+
 @router.patch("/{instituicao_id}", response_model=InstituicaoOut)
 def editar(instituicao_id: int, dados: InstituicaoEditar, db: BD, ctx: Cadastros):
     inst = _buscar(db, ctx, instituicao_id)
@@ -281,6 +309,7 @@ def editar(instituicao_id: int, dados: InstituicaoEditar, db: BD, ctx: Cadastros
     sigla_antiga = inst.sigla
 
     mudancas = dados.model_dump(exclude_unset=True)
+    _so_a_geral_mexe_no_cadastro(ctx, inst, mudancas)
     antes = valores(inst, mudancas)
     for campo, valor in mudancas.items():
         if campo == "nome" and valor:
@@ -350,7 +379,8 @@ def apagar(
     ctx: Cadastros,
     confirmar: Annotated[bool, Query()] = False,
 ):
-    """Apaga a instituicao e as criancas dela, de todos os anos.
+    """Apaga a instituicao e as criancas dela, de todos os anos. So a
+    coordenacao geral e a administracao (ver `_SO_DA_GERAL`).
 
     Desativar (`ativo=false`) continua sendo o caminho normal para uma
     instituicao que so nao participa este ano — isso guarda o historico. Apagar
@@ -360,6 +390,11 @@ def apagar(
     com dados pendurados, o pedido sem confirmacao volta 409 com a conta de
     quantos sao.
     """
+    if not ctx.coordenacao_geral:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Apagar instituicao leva as criancas de todas as edicoes: so a coordenacao geral.",
+        )
     inst = _buscar(db, ctx, instituicao_id)
     # Lidos antes do DELETE: depois dele o objeto nao pode mais ser consultado.
     nome, cidade_id = inst.nome, inst.cidade_id

@@ -42,6 +42,8 @@ from app.seeds.perfis_permissoes import (
     PERFIL_APADRINHAMENTO_ONLINE,
     PERFIL_COMISSARIO,
     PERFIL_COORDENACAO,
+    PERFIL_COORDENACAO_EDICAO,
+    PERFIS_COORDENACAO,
     PERFIS_COM_GRUPO,
     PERFIS_FILTRADOS_POR_INSTITUICAO,
 )
@@ -190,7 +192,12 @@ def _conferir_perfil(db: Session, ctx: ContextoAcesso, perfil_id: int) -> Perfil
     if perfil.nome == PERFIL_COORDENACAO and not ctx.admin_geral:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
-            "Apenas a administracao geral define coordenadores de cidade.",
+            "Apenas a administracao geral define a coordenacao geral.",
+        )
+    if perfil.nome == PERFIL_COORDENACAO_EDICAO and not ctx.coordenacao_geral:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "A coordenacao de uma edicao e definida pela coordenacao geral.",
         )
 
     return perfil
@@ -280,7 +287,7 @@ def _soltar_criancas_fora_do_alcance(db: Session, vinculo: UsuarioEdicao) -> int
     """
     # A coordenacao ativa alcanca a edicao inteira: crianca no nome dela nunca
     # sai do alcance por instituicao, porque instituicao nao a limita.
-    if vinculo.ativo and vinculo.perfil.nome == PERFIL_COORDENACAO:
+    if vinculo.ativo and vinculo.perfil.nome in PERFIS_COORDENACAO:
         return 0
     # O apadrinhamento online tambem nao tem cerca de instituicao: as criancas
     # no nome dele sao dele, de qualquer instituicao. Sem isto, passar um
@@ -528,7 +535,14 @@ def editar_vinculo(
     if era_coordenacao and not ctx.admin_geral:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
-            "Apenas a administracao geral mexe no acesso da coordenacao.",
+            "Apenas a administracao geral mexe no acesso da coordenacao geral.",
+        )
+    # A coordenacao da edicao nao suspende nem rebaixa a si mesma nem a colega:
+    # quem a nomeia (a geral) e quem mexe.
+    if perfil.nome == PERFIL_COORDENACAO_EDICAO and not ctx.coordenacao_geral:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "A coordenacao da edicao e definida pela coordenacao geral.",
         )
 
     if dados.perfil_id is not None:

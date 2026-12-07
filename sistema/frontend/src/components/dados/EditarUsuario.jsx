@@ -5,7 +5,7 @@ import Mensagem from "../feedback/Mensagem.jsx";
 import Modal from "../feedback/Modal.jsx";
 import { criarVinculo, editarUsuario, editarVinculo } from "../../services/usuarios.js";
 import {
-  PERFIL_COORDENACAO,
+  PERFIS_COORDENACAO,
   pedeGrupo,
   pedeInstituicoes,
   rotuloDoPerfil,
@@ -26,9 +26,9 @@ function mesmaLista(a, b) {
 function AvisoCidadeInteira() {
   return (
     <span className="campo__dica">
-      A coordenação é da <strong>cidade</strong>, não do ano: este acesso passa a
-      valer em todas as edições ativas dela, e toda edição nova da cidade já
-      nasce com a pessoa dentro. Suspender aqui suspende na cidade inteira.
+      A coordenação geral está em <strong>todas as edições</strong>, de todas as
+      cidades: este acesso passa a valer em todas as edições ativas, e toda
+      edição nova já nasce com a pessoa dentro. Suspender aqui suspende em todas.
     </span>
   );
 }
@@ -241,12 +241,13 @@ export default function EditarUsuario({
   // Quem nao pode ATRIBUIR coordenacao tambem nao mexe num vinculo que ja e
   // de coordenacao: suspende-lo tiraria o acesso da cidade inteira. A lista de
   // perfis permitidos ja diz quem e quem — nao precisa de outra pergunta.
-  const mexeNaCoordenacao = perfisPermitidos.some(
-    (p) => p.nome === PERFIL_COORDENACAO,
-  );
-
-  function eDeCoordenacao(perfilId) {
-    return perfis.find((p) => p.id === perfilId)?.nome === PERFIL_COORDENACAO;
+  // Vale para as duas coordenacoes: a geral so a administracao mexe; a da
+  // edicao, a geral e a administracao.
+  function travadoPorSerCoordenacao(perfilId) {
+    const nome = perfis.find((p) => p.id === perfilId)?.nome;
+    return (
+      PERFIS_COORDENACAO.includes(nome) && !perfisPermitidos.some((p) => p.id === perfilId)
+    );
   }
 
   const jaVinculadas = new Set(vinculos.map((v) => v.edicao_id));
@@ -447,7 +448,7 @@ export default function EditarUsuario({
                 instituicoesDaCidade={instituicoesDaEdicao(v.edicao_id)}
                 gruposDaCidade={gruposDaEdicao(v.edicao_id)}
                 mudar={(campo, valor) => mudarVinculo(v.id, campo, valor)}
-                travado={!mexeNaCoordenacao && eDeCoordenacao(v.perfil_id)}
+                travado={travadoPorSerCoordenacao(v.perfil_id)}
               />
             ))}
 

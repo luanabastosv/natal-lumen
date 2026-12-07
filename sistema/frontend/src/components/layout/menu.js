@@ -175,7 +175,12 @@ export const ROTAS = [...ITENS_MENU, ITEM_ADMIN];
 /** A coordenacao geral do evento: o perfil "Coordenacao" na edicao ativa, ou
  *  a administracao geral. */
 export function eCoordenacaoGeral(usuario, vinculoAtivo) {
-  return Boolean(usuario?.admin_geral) || vinculoAtivo?.perfil === "Coordenacao";
+  // A coordenacao da edicao conta aqui: ela ve tudo o que a geral ve, na
+  // edicao dela (e e a edicao ativa que esta sendo olhada).
+  return (
+    Boolean(usuario?.admin_geral) ||
+    ["Coordenacao", "Coordenacao da edicao"].includes(vinculoAtivo?.perfil)
+  );
 }
 
 export function alcanca(item, pode, sessao = {}) {

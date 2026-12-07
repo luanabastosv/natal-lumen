@@ -134,6 +134,7 @@ def main() -> None:
     monitor = usuario("Monitor", "Monitoria - monitores", [inst.id])
     online_a = usuario("OnlineA", "Apadrinhamento online")
     online_b = usuario("OnlineB", "Apadrinhamento online")
+    coord_ed = usuario("CoordEd", "Coordenacao da edicao")
 
     # 7 criancas, todas do comissario:
     #   Z0 cesta e festa pagas (completa: nao entra na divisao)
@@ -165,6 +166,7 @@ def main() -> None:
     try:
         ca, cc, ck, cm = entrar(admin.email), entrar(coord.email), entrar(comissario.email), entrar(monitor.email)
         coa, cob = entrar(online_a.email), entrar(online_b.email)
+        cce = entrar(coord_ed.email)
 
         print("\nAntes de finalizar")
         r = ck.get("/criancas", params={"edicao_id": edicao.id})
@@ -224,6 +226,12 @@ def main() -> None:
         verifica("o vinculo fica sem permissao nenhuma", v.get("permissoes") in ([], None), str(v)[:300])
 
         print("\nA coordenacao e o online continuam")
+        r = cce.get("/criancas", params={"edicao_id": edicao.id})
+        verifica("a coordenacao da edicao tambem ve as 7", r.status_code == 200 and r.json()["total"] == 7, r.text[:200])
+        r = cce.get(f"/feedback/{edicao.id}/meu")
+        verifica("e nao recebe o pedido de feedback", r.json()["pedir"] is False, r.text)
+        r = cce.get(f"/feedback/{edicao.id}")
+        verifica("e le o feedback da equipe", r.status_code == 200, str(r.status_code))
         r = cc.get("/criancas", params={"edicao_id": edicao.id})
         verifica("a coordenacao ve as 7", r.status_code == 200 and r.json()["total"] == 7, r.text[:200])
         r = cc.get(f"/programacao/{edicao.id}")

@@ -64,7 +64,11 @@ function PessoaNaCelula({ nome, telefone }) {
 export default function Instituicoes() {
   // O dia do evento e por edicao, e a edicao vem da lateral: e a mesma para o
   // sistema inteiro.
-  const { edicaoAtiva, edicao: edicaoSelecionada } = useSessao();
+  const { edicaoAtiva, edicao: edicaoSelecionada, usuario, vinculoAtivo } = useSessao();
+  // O cadastro da instituicao (nome, sigla, ativa, apagar) vale para todas as
+  // edicoes da cidade: so a coordenacao geral e a administracao mexem. A
+  // coordenacao da edicao cuida do dia, dos onibus, do contato e do monitor.
+  const souGeral = Boolean(usuario?.admin_geral) || vinculoAtivo?.perfil === "Coordenacao";
 
   const [instituicoes, definirInstituicoes] = useState([]);
   const [cidades, definirCidades] = useState([]);
@@ -362,6 +366,12 @@ export default function Instituicoes() {
               value={campos.nome}
               onChange={(e) => mudar("nome", e.target.value)}
               required
+              disabled={Boolean(emEdicao) && !souGeral}
+              dica={
+                emEdicao && !souGeral
+                  ? "O nome vale para todas as edições da cidade: só a coordenação geral muda."
+                  : undefined
+              }
             />
 
             <Entrada
@@ -369,6 +379,7 @@ export default function Instituicoes() {
               value={campos.sigla}
               onChange={(e) => mudar("sigla", e.target.value.toUpperCase())}
               maxLength={6}
+              disabled={Boolean(emEdicao) && !souGeral}
               dica={
                 emEdicao && emEdicao.criancas > 0
                   ? `Prefixo do código das crianças. Mudar a sigla troca o prefixo das ${emEdicao.criancas} crianças já cadastradas (ES04 vira SL04); o número de cada uma continua o mesmo.`
@@ -585,11 +596,11 @@ export default function Instituicoes() {
                           aoEscolher: () => definirDetalhe(i),
                         },
                         { rotulo: "Editar", aoEscolher: () => abrirEdicao(i) },
-                        {
+                        souGeral && {
                           rotulo: i.ativo ? "Desativar" : "Ativar",
                           aoEscolher: () => alternarAtivo(i),
                         },
-                        {
+                        souGeral && {
                           rotulo: "Apagar",
                           perigo: true,
                           aoEscolher: () => pedirExclusao(i),

@@ -58,6 +58,7 @@ from app.seeds.perfis_permissoes import (
     PERFIL_APADRINHAMENTO_ONLINE,
     PERFIL_COMISSARIO,
     PERFIL_COORDENACAO,
+    PERFIS_COORDENACAO,
     PERFIS_COMISSARIADO,
 )
 from app.seguranca.contexto import ContextoAcesso
@@ -278,9 +279,9 @@ def _time(db: Session, edicao_id: int) -> dict[int, tuple[str, set[int], str]]:
     # Os comissarios saem da lista (e do seletor de responsavel); as criancas
     # que ja estao no nome deles continuam, como historico.
     quem_pode = (
-        (PERFIL_COORDENACAO, PERFIL_APADRINHAMENTO_ONLINE)
+        (*PERFIS_COORDENACAO, PERFIL_APADRINHAMENTO_ONLINE)
         if edicao.finalizada_em is not None
-        else (*PERFIS_COMISSARIADO, PERFIL_COORDENACAO, PERFIL_APADRINHAMENTO_ONLINE)
+        else (*PERFIS_COMISSARIADO, *PERFIS_COORDENACAO, PERFIL_APADRINHAMENTO_ONLINE)
     )
 
     time: dict[int, tuple[str, set[int], str]] = {}

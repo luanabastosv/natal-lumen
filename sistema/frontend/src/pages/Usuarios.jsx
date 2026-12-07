@@ -9,6 +9,7 @@ import {
   pedeGrupo as perfilPedeGrupo,
   pedeInstituicoes as perfilPedeInstituicoes,
   PERFIL_COORDENACAO,
+  PERFIL_COORDENACAO_EDICAO,
   rotuloDoPerfil,
   valeCidadeInteira,
 } from "../components/dados/perfis.js";
@@ -23,6 +24,7 @@ import { listarGrupos, listarInstituicoes, listarPerfis } from "../services/cada
 import {
   apagarUsuario,
   criarUsuario,
+  criarVinculo,
   dependenciasDoUsuario,
   editarUsuario,
   gerarLinkDeAcesso,
@@ -37,6 +39,16 @@ const NOTA_USUARIO =
   "Se a pessoa apenas saiu da equipe, desative a conta em vez de apagar — isso " +
   "guarda quem fez o quê. As crianças que estavam no nome dela continuam " +
   "cadastradas, mas ficam sem responsável.";
+
+/** "Conceição" -> "conceicao": a busca por conta existente nao pode depender
+ *  de quem digita lembrar o acento. */
+function semAcento(texto) {
+  return (texto ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
 
 const VAZIO = {
   nome: "",
@@ -82,6 +94,7 @@ function LinkDeAcesso({ link, aoFechar }) {
 // A ordem das equipes na lista. Perfil que nao estiver aqui vai para o fim.
 const ORDEM_DAS_EQUIPES = [
   "Coordenacao",
+  "Coordenacao da edicao",
   "Comissarios - coordenacao",
   "Comissarios - comissario",
   "Monitoria - coordenacao",
@@ -94,7 +107,7 @@ const ORDEM_DAS_EQUIPES = [
 export default function Usuarios() {
   // A edicao vem da lateral: a conta nasce na edicao que esta sendo vista, e a
   // lista mostra a equipe dessa mesma edicao.
-  const { usuario: eu, edicoes, edicao, edicaoAtiva } = useSessao();
+  const { usuario: eu, edicoes, edicao, edicaoAtiva, vinculoAtivo } = useSessao();
 
   const [usuarios, definirUsuarios] = useState([]);
   const [perfis, definirPerfis] = useState([]);
@@ -116,6 +129,9 @@ export default function Usuarios() {
   const [campos, definirCampos] = useState(VAZIO);
   const [salvando, definirSalvando] = useState(false);
   const [editando, definirEditando] = useState(null);
+  // A conta que ja existe (de outra edicao) e que vai ganhar um vinculo com
+  // esta, em vez de nascer uma conta nova com o mesmo email.
+  const [existente, definirExistente] = useState(null);
 
   // A exclusao em curso: { registro, dependencias, erro, apagando }. Num estado
   // so porque as quatro coisas andam juntas.
@@ -141,9 +157,16 @@ export default function Usuarios() {
   // Só a administração geral define coordenadores de cidade — a coordenação é
   // o perfil que alcança a cidade inteira, e quem o distribui é quem está acima
   // dela. O servidor confere o mesmo; aqui é só não oferecer o que seria negado.
+  // E a coordenacao de uma edicao e nomeada pela coordenacao geral.
+  const souGeral = Boolean(eu?.admin_geral) || vinculoAtivo?.perfil === PERFIL_COORDENACAO;
   const perfisDisponiveis = useMemo(
-    () => perfis.filter((p) => eu?.admin_geral || p.nome !== PERFIL_COORDENACAO),
-    [perfis, eu],
+    () =>
+      perfis.filter((p) => {
+        if (p.nome === PERFIL_COORDENACAO) return Boolean(eu?.admin_geral);
+        if (p.nome === PERFIL_COORDENACAO_EDICAO) return souGeral;
+        return true;
+      }),
+    [perfis, eu, souGeral],
   );
 
   const perfilEscolhido = perfis.find((p) => String(p.id) === String(campos.perfil_id));
@@ -208,7 +231,61 @@ export default function Usuarios() {
       .sort((a, b) => equipe(a) - equipe(b) || a.nome.localeCompare(b.nome, "pt-BR"));
   }, [usuarios, edicaoAtiva]);
 
+  /* Quem ja tem conta e combina com o que esta sendo digitado no nome ou no
+   * email. Muita gente da equipe de uma edicao volta na outra (Fortaleza e
+   * Fortaleza Adolescentes): a pessoa ganha so um vinculo novo, e continua
+   * entrando com a mesma senha. Quem ja esta nesta edicao fica de fora. */
+  const parecidos = useMemo(() => {
+    if (!formAberto || existente) return [];
+    const nome = semAcento(campos.nome);
+    const email = semAcento(campos.email);
+    if (nome.length < 3 && email.length < 3) return [];
+    const palavras = nome.split(/\s+/).filter(Boolean);
+    return usuarios
+      .filter((u) => !u.admin_geral && !u.vinculos.some((v) => v.edicao_id === edicaoAtiva))
+      .filter((u) => {
+        const n = semAcento(u.nome);
+        const e = semAcento(u.email);
+        return (
+          (email.length >= 3 && e.includes(email)) ||
+          (palavras.length > 0 && nome.length >= 3 && palavras.every((p) => n.includes(p)))
+        );
+      })
+      .slice(0, 5);
+  }, [formAberto, existente, campos.nome, campos.email, usuarios, edicaoAtiva]);
+
+  // O email digitado e de alguem que JA esta nesta edicao: dizer antes de o
+  // servidor recusar.
+  const jaNaEdicao = useMemo(() => {
+    const email = semAcento(campos.email);
+    if (!formAberto || existente || !email.includes("@")) return null;
+    return (
+      daEdicao.find((u) => !u.admin_geral && semAcento(u.email) === email) ?? null
+    );
+  }, [formAberto, existente, campos.email, daEdicao]);
+
+  /** "Fortaleza 2026 · Comissário": onde a conta ja trabalha. */
+  function ondeJaEsta(u) {
+    return u.vinculos
+      .map((v) => {
+        const e = edicoes.find((x) => x.id === v.edicao_id);
+        return `${e?.nome ?? "Outra edição"} · ${rotuloDoPerfil(v.perfil)}`;
+      })
+      .join("; ");
+  }
+
+  function usarExistente(u) {
+    definirExistente(u);
+    definirCampos((atual) => ({
+      ...atual,
+      nome: u.nome,
+      email: u.email,
+      whatsapp: u.whatsapp ?? "",
+    }));
+  }
+
   function abrirNovo() {
+    definirExistente(null);
     definirCampos({ ...VAZIO, perfil_id: perfisDisponiveis[0]?.id ?? "" });
     definirFormAberto(true);
     definirErro("");
@@ -233,6 +310,31 @@ export default function Usuarios() {
     definirErro("");
     definirSalvando(true);
 
+    const vinculo = {
+      edicao_id: Number(edicaoAtiva),
+      perfil_id: Number(campos.perfil_id),
+      instituicoes: pedeInstituicoes ? campos.instituicoes : [],
+      grupo: pedeGrupo ? campos.grupo.trim() || null : null,
+    };
+
+    // Conta que ja existe: so o vinculo novo. Sem link, porque a pessoa ja
+    // tem senha e entra como sempre; a edicao nova aparece no seletor dela.
+    if (existente) {
+      try {
+        const atualizado = await criarVinculo(existente.id, vinculo);
+        definirUsuarios((l) => l.map((x) => (x.id === atualizado.id ? atualizado : x)));
+        guardarGrupos(atualizado);
+        notificar(`${atualizado.nome} agora também está em ${edicao?.nome ?? "esta edição"}.`);
+        definirFormAberto(false);
+        definirExistente(null);
+      } catch (e) {
+        definirErro(e.message);
+      } finally {
+        definirSalvando(false);
+      }
+      return;
+    }
+
     try {
       const resultado = await criarUsuario(
         {
@@ -240,12 +342,7 @@ export default function Usuarios() {
           email: campos.email.trim(),
           whatsapp: campos.whatsapp.trim() || null,
         },
-        {
-          edicao_id: Number(edicaoAtiva),
-          perfil_id: Number(campos.perfil_id),
-          instituicoes: pedeInstituicoes ? campos.instituicoes : [],
-          grupo: pedeGrupo ? campos.grupo.trim() || null : null,
-        },
+        vinculo,
       );
 
       definirUsuarios((l) =>
@@ -444,9 +541,29 @@ export default function Usuarios() {
       {formAberto && (
         <form className="painel" onSubmit={salvar}>
           <h2 className="painel__titulo">
-            Novo usuário{edicao && <> · {edicao.nome}</>}
+            {existente ? "Vincular a esta edição" : "Novo usuário"}
+            {edicao && <> · {edicao.nome}</>}
           </h2>
 
+          {existente ? (
+            <div className="conta-existente">
+              <div className="conta-existente__quem">
+                <span className="conta-existente__nome">{existente.nome}</span>
+                <span className="conta-existente__detalhe">{existente.email}</span>
+                <span className="conta-existente__detalhe">Já está em: {ondeJaEsta(existente)}</span>
+              </div>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  definirExistente(null);
+                  definirCampos((a) => ({ ...a, nome: "", email: "", whatsapp: "" }));
+                }}
+              >
+                Trocar
+              </Button>
+            </div>
+          ) : (
           <div className="linha-campos">
             <Entrada
               rotulo="Nome"
@@ -467,6 +584,41 @@ export default function Usuarios() {
               onChange={(e) => mudar("whatsapp", e.target.value)}
               dica="Opcional. É por onde o link costuma ser enviado."
             />
+          </div>
+          )}
+
+          {parecidos.length > 0 && (
+            <div className="contas-parecidas">
+              <span className="contas-parecidas__titulo">
+                Já tem conta no sistema? Vincule em vez de criar outra:
+              </span>
+              <ul className="contas-parecidas__lista">
+                {parecidos.map((u) => (
+                  <li key={u.id} className="contas-parecidas__item">
+                    <span className="conta-existente__quem">
+                      <span className="conta-existente__nome">{u.nome}</span>
+                      <span className="conta-existente__detalhe">
+                        {u.email} · {ondeJaEsta(u) || "sem edição"}
+                      </span>
+                    </span>
+                    <Button size="sm" variant="secondary" onClick={() => usarExistente(u)}>
+                      Usar esta conta
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {jaNaEdicao && (
+            <span className="campo__dica">
+              {jaNaEdicao.nome} já está nesta edição, como{" "}
+              {rotuloDoPerfil(jaNaEdicao.vinculos.find((v) => v.edicao_id === edicaoAtiva)?.perfil)}.
+              Para mudar o tipo, use Editar na lista.
+            </span>
+          )}
+
+          <div className="linha-campos">
             <Selecao
               rotulo="Tipo"
               value={campos.perfil_id}
@@ -481,9 +633,10 @@ export default function Usuarios() {
 
           {valeCidade && (
             <span className="campo__dica">
-              A coordenação é da <strong>cidade</strong>, não do ano: a pessoa
-              passa a alcançar todas as edições ativas de {edicao?.cidade}, e toda
-              edição nova da cidade já nasce com ela dentro.
+              A coordenação geral está em <strong>todas as edições</strong>, de
+              todas as cidades: a pessoa passa a alcançar todas as edições ativas,
+              e toda edição nova já nasce com ela dentro. Para coordenar só esta
+              edição, escolha Coordenação da edição.
             </span>
           )}
 
@@ -536,9 +689,15 @@ export default function Usuarios() {
               variant="secondary"
               type="submit"
               carregando={salvando}
-              disabled={!campos.nome.trim() || !campos.email.trim()}
+              disabled={!existente && (!campos.nome.trim() || !campos.email.trim())}
             >
-              {salvando ? "Criando..." : "Criar e gerar link"}
+              {existente
+                ? salvando
+                  ? "Vinculando..."
+                  : "Vincular a esta edição"
+                : salvando
+                  ? "Criando..."
+                  : "Criar e gerar link"}
             </Button>
             <Button variant="ghost" onClick={() => definirFormAberto(false)} disabled={salvando}>
               Cancelar

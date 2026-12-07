@@ -1,4 +1,12 @@
-"""A coordenacao e da CIDADE, nao de um ano dela.
+"""A coordenacao GERAL alcanca todas as edicoes, de todas as cidades.
+
+Desde 07/12/2026. Antes era da cidade; com o Natal Lumen dos adolescentes
+(outra edicao na mesma cidade, com coordenacao propria), a coordenacao passou a
+ter dois niveis: a geral, que esta em tudo, e a da edicao (perfil "Coordenacao
+da edicao"), que e um vinculo comum, de uma edicao so, e nao passa por aqui.
+Onde o texto abaixo diz "cidade", leia "todas as edicoes".
+
+Historia de antes, que continua valendo no resto:
 
 O sistema isola dados por edicao (cidade + ano) e todo vinculo mora em
 usuario_edicao — inclusive o da coordenacao, senao nenhum filtro do sistema
@@ -35,10 +43,11 @@ def eh_coordenacao(db: Session, perfil_id: int) -> bool:
 
 
 def _outras_edicoes_ativas(db: Session, cidade_id: int, exceto: int) -> list[Edicao]:
+    """As outras edicoes ativas de TODAS as cidades. `cidade_id` ficou na
+    assinatura para os chamadores, mas nao filtra mais: a coordenacao e geral."""
     return list(
         db.scalars(
             select(Edicao).where(
-                Edicao.cidade_id == cidade_id,
                 Edicao.id != exceto,
                 Edicao.ativa.is_(True),
             )
@@ -163,7 +172,7 @@ def povoar_edicao_nova(db: Session, edicao: Edicao) -> list[UsuarioEdicao]:
         select(UsuarioEdicao.usuario_id)
         .join(Edicao, Edicao.id == UsuarioEdicao.edicao_id)
         .where(
-            Edicao.cidade_id == edicao.cidade_id,
+            # De qualquer cidade: a coordenacao geral entra em toda edicao nova.
             Edicao.id != edicao.id,
             UsuarioEdicao.perfil_id == coordenacao.id,
             UsuarioEdicao.ativo.is_(True),
