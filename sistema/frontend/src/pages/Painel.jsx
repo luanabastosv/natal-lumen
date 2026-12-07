@@ -526,8 +526,8 @@ export default function Painel() {
 
       <Mensagem tipo="erro">{erro}</Mensagem>
 
-      {/* Depois do evento, o painel da equipe abre com o agradecimento. Quem
-          tem numeros continua vendo os dele embaixo; quem nao tem, so isto. */}
+      {/* Depois do evento, o painel da equipe e so o agradecimento (e o
+          feedback, no topo): nenhum numero, nenhuma crianca. */}
       {depoisDoEvento && (
         <EmptyState
           tom="bom"
@@ -536,7 +536,7 @@ export default function Painel() {
         />
       )}
 
-      {!vinculoAtivo && !usuario?.admin_geral ? (
+      {depoisDoEvento ? null : !vinculoAtivo && !usuario?.admin_geral ? (
         <EmptyState
           titulo="Você ainda não está numa edição"
           corpo="Sua conta existe, mas a coordenação ainda não a vinculou a uma edição. Assim que isso acontecer, o menu aparece aqui."

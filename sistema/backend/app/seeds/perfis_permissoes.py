@@ -250,12 +250,12 @@ PERFIL_INTERCESSAO = "Intercessao"
 PERFIL_APADRINHAMENTO_ONLINE = "Apadrinhamento online"
 
 # Depois que a administracao finaliza a edicao, so estes perfis continuam com
-# as permissoes de sempre. Os demais ficam so com o painel: o que sobra do
-# trabalho deles e o agradecimento e o feedback.
+# as permissoes de sempre. Os demais ficam sem nenhuma: o painel deles e so o
+# agradecimento e o feedback, sem numero nem nome de crianca (pedido dela em
+# 07/12/2026, depois de uma monitora ainda ver as criancas e os cartoes da
+# instituicao dela).
 PERFIS_DEPOIS_DO_EVENTO = (PERFIL_COORDENACAO, PERFIL_APADRINHAMENTO_ONLINE)
-PERMISSOES_DEPOIS_DO_EVENTO = frozenset(
-    {"ver_painel", "ver_painel_logistica", "ver_painel_intercessao"}
-)
+PERMISSOES_DEPOIS_DO_EVENTO: frozenset[str] = frozenset()
 
 
 def semear(db: Session) -> tuple[int, int]:

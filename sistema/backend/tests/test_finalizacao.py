@@ -3,7 +3,7 @@
   1. so a administracao geral finaliza (a coordenacao leva 403);
   2. finalizada, a equipe fica so com o painel: o comissario e o monitor nao
      veem mais criancas, padrinhos nem a programacao, e o /auth/eu diz
-     `depois_do_evento`; o painel deles continua;
+     `depois_do_evento`; o painel deles fica so com o agradecimento;
   3. a coordenacao geral e o apadrinhamento online continuam com tudo;
   4. as criancas que faltam (cesta ou festa, sem padrinho nenhum, sem as
      desistentes) se dividem em rodizio entre o apadrinhamento online; a parte
@@ -217,11 +217,11 @@ def main() -> None:
         verifica("o comissario nao ve padrinhos", r.status_code == 403
                  or (r.status_code == 200 and r.json().get("total") == 0), f"{r.status_code} {r.text[:120]}")
         r = ck.get(f"/painel/{edicao.id}")
-        verifica("o painel do comissario continua", r.status_code == 200, f"{r.status_code} {r.text[:200]}")
+        verifica("nem os numeros do painel do comissario (403)", r.status_code == 403, f"{r.status_code} {r.text[:200]}")
         r = cm.get(f"/monitoria/{edicao.id}/painel")
-        verifica("o painel do monitor continua, sem nome de crianca",
-                 r.status_code == 200 and all(not l["cuidados"] for l in r.json()["por_instituicao"]),
-                 f"{r.status_code} {r.text[:200]}")
+        verifica("nem o painel do monitor (403)", r.status_code == 403, f"{r.status_code} {r.text[:200]}")
+        v = ck.get("/auth/eu").json()["vinculos"][0]
+        verifica("o vinculo fica sem permissao nenhuma", v.get("permissoes") in ([], None), str(v)[:300])
 
         print("\nA coordenacao e o online continuam")
         r = cc.get("/criancas", params={"edicao_id": edicao.id})
