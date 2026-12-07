@@ -23,8 +23,10 @@ from sqlalchemy import select
 from app.models import Crianca, Perfil, Usuario, UsuarioEdicao
 from app.seeds.perfis_permissoes import (
     PERFIL_COORDENACAO,
+    PERFIS_DEPOIS_DO_EVENTO,
     PERFIS_FILTRADOS_POR_CRIANCA,
     PERFIS_FILTRADOS_POR_INSTITUICAO,
+    PERMISSOES_DEPOIS_DO_EVENTO,
 )
 
 
@@ -40,6 +42,14 @@ class Vinculo:
     # coordenacao passou para o comissario para de valer — as criancas somem
     # da lista dele ate a campanha voltar.
     festa_liberada: bool = False
+    # A administracao finalizou a edicao. As permissoes ja vem cortadas (ver
+    # `montar_contexto`); isto fica para as telas que olham o perfil pelo nome.
+    finalizada: bool = False
+
+    @property
+    def depois_do_evento(self) -> bool:
+        """Edicao finalizada e um perfil que nao continua: so o painel."""
+        return self.finalizada and self.perfil not in PERFIS_DEPOIS_DO_EVENTO
 
     @property
     def filtrado_por_instituicao(self) -> bool:
@@ -118,8 +128,17 @@ class ContextoAcesso:
             if permissao not in vinculo.permissoes:
                 continue
 
+            da_edicao = Crianca.edicao_id == vinculo.edicao_id
+
             if not vinculo.filtrado_por_instituicao:
-                condicoes.append(Crianca.edicao_id == vinculo.edicao_id)
+                if vinculo.filtrado_por_crianca:
+                    # O apadrinhamento online: as criancas atribuidas a ele,
+                    # de qualquer instituicao da edicao.
+                    condicoes.append(
+                        da_edicao & self._so_as_dele(vinculo, com_festa)
+                    )
+                else:
+                    condicoes.append(da_edicao)
                 continue
 
             # Comissario ou monitor sem instituicao atribuida nao ve nenhuma
@@ -137,17 +156,30 @@ class ContextoAcesso:
             # valendo como cerca externa — atribuicao em instituicao que saiu
             # do vinculo dele para de valer na hora.
             if vinculo.filtrado_por_crianca:
-                da_cesta = Crianca.comissario_id == self.usuario.id
-                # E a festa que a coordenacao passou para ele, numa das
-                # instituicoes que ele atende — enquanto a campanha da festa
-                # estiver ligada.
-                if com_festa and vinculo.festa_liberada:
-                    da_cesta = da_cesta | (Crianca.comissario_festa_id == self.usuario.id)
-                alcance = alcance & da_cesta
+                alcance = alcance & self._so_as_dele(vinculo, com_festa)
 
             condicoes.append(alcance)
 
         return or_(*condicoes) if condicoes else false()
+
+    def _so_as_dele(self, vinculo: Vinculo, com_festa: bool) -> ColumnElement[bool]:
+        """As criancas com o nome dele: a cesta (criancas.comissario_id) e a
+        festa que a coordenacao passou para ele, enquanto a campanha da festa
+        estiver ligada."""
+        da_cesta = Crianca.comissario_id == self.usuario.id
+        if com_festa and vinculo.festa_liberada:
+            da_cesta = da_cesta | (Crianca.comissario_festa_id == self.usuario.id)
+        return da_cesta
+
+    def depois_do_evento(self, edicao_id: int) -> bool:
+        """Nesta edicao, o evento foi finalizado e este usuario so ve o painel."""
+        if self.admin_geral:
+            return False
+        return any(v.edicao_id == edicao_id and v.depois_do_evento for v in self.vinculos)
+
+    def evento_finalizado(self, edicao_id: int) -> bool:
+        """A edicao foi finalizada (vista pelo vinculo deste usuario nela)."""
+        return any(v.edicao_id == edicao_id and v.finalizada for v in self.vinculos)
 
     def alcanca_edicao(self, edicao_id: int, permissao: str) -> bool:
         if self.admin_geral:
@@ -207,15 +239,25 @@ def montar_contexto(db: Session, usuario: Usuario) -> ContextoAcesso:
         )
     ).all()
 
+    def permissoes(v: UsuarioEdicao) -> frozenset[str]:
+        todas = frozenset(p.codigo for p in v.perfil.permissoes)
+        # Evento finalizado: quem nao continua fica so com o painel. Cortar
+        # aqui, e nao tela a tela, e o que faz TODA rota recusar sozinha — a
+        # lista de criancas, os padrinhos, os cartoes, o check-in.
+        if v.edicao.finalizada_em is not None and v.perfil.nome not in PERFIS_DEPOIS_DO_EVENTO:
+            return todas & PERMISSOES_DEPOIS_DO_EVENTO
+        return todas
+
     vinculos = tuple(
         Vinculo(
             edicao_id=v.edicao_id,
             perfil=v.perfil.nome,
-            permissoes=frozenset(p.codigo for p in v.perfil.permissoes),
+            permissoes=permissoes(v),
             instituicoes=frozenset(
                 i.instituicao_id for i in v.instituicoes if i.ativo
             ),
             festa_liberada=v.edicao.festa_liberada_em is not None,
+            finalizada=v.edicao.finalizada_em is not None,
         )
         for v in vinculos_db
     )

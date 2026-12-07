@@ -1,5 +1,6 @@
 import {
   Configuracoes,
+  Conversa,
   MenuCartoes,
   MenuCheckin,
   MenuCheckout,
@@ -92,7 +93,14 @@ export const ITENS_MENU = [
   // O quadro de horarios do dia do evento. Todo perfil da edicao abre: a
   // coordenacao geral monta, e a equipe ve e imprime depois que ela conclui
   // (quem decide o que cada um ve e o backend).
-  { para: "/programacao", rotulo: "Programação", Icone: MenuProgramacao },
+  // Depois que o evento e finalizado, so a coordenacao geral e a
+  // administracao continuam vendo (o apadrinhamento online tambem nao).
+  {
+    para: "/programacao",
+    rotulo: "Programação",
+    escondeDepoisDoEvento: true,
+    Icone: MenuProgramacao,
+  },
   {
     para: "/instituicoes",
     rotulo: "Instituições",
@@ -106,6 +114,14 @@ export const ITENS_MENU = [
     rotulo: "Credenciamento",
     soCoordenacaoGeral: true,
     Icone: MenuVisitantes,
+  },
+  // O que a equipe respondeu quando o evento foi finalizado. So a coordenacao
+  // geral e a administracao geral leem; o backend confere de novo.
+  {
+    para: "/feedback",
+    rotulo: "Feedback da equipe",
+    soCoordenacaoGeral: true,
+    Icone: Conversa,
   },
 ];
 
@@ -139,6 +155,7 @@ export const ESTRUTURA_MENU = [
   // consultado e impresso, nao um cadastro.
   { para: "/programacao" },
   { para: "/credenciamento" },
+  { para: "/feedback" },
   {
     grupo: "Configurações",
     Icone: Configuracoes,
@@ -163,6 +180,14 @@ export function eCoordenacaoGeral(usuario, vinculoAtivo) {
 
 export function alcanca(item, pode, sessao = {}) {
   if (item.soComCheckoutAberto && !sessao.usuario?.admin_geral && !sessao.checkoutAberto) {
+    return false;
+  }
+  // A programacao: depois do evento, so a coordenacao geral e a administracao.
+  if (
+    item.escondeDepoisDoEvento &&
+    sessao.eventoFinalizado &&
+    !eCoordenacaoGeral(sessao.usuario, sessao.vinculoAtivo)
+  ) {
     return false;
   }
   if (item.apenasAdmin) return Boolean(sessao.usuario?.admin_geral);

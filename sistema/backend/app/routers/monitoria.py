@@ -43,6 +43,9 @@ PERFIL_MONITOR = "Monitoria - monitores"
 def _so_coordenacao_da_monitoria(ctx: ContextoAcesso, edicao_id: int) -> None:
     if ctx.e_coordenacao_geral(edicao_id):
         return
+    # Evento finalizado: a monitoria so ve o proprio painel, e nao mexe mais.
+    if ctx.depois_do_evento(edicao_id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "O evento desta edicao foi finalizado.")
     if any(
         v.edicao_id == edicao_id and v.perfil == PERFIL_COORDENACAO_MONITORIA
         for v in ctx.vinculos
@@ -57,11 +60,13 @@ def _so_coordenacao_da_monitoria(ctx: ContextoAcesso, edicao_id: int) -> None:
 def _alcance_do_painel(ctx: ContextoAcesso, edicao_id: int) -> frozenset[int] | None:
     """None = a edicao inteira (quem coordena). Um conjunto = as instituicoes
     do monitor — vazio, se a coordenacao ainda nao deu nenhuma a ele."""
-    try:
-        _so_coordenacao_da_monitoria(ctx, edicao_id)
+    # Ler o painel nao e mexer: a coordenacao da monitoria continua vendo a
+    # edicao inteira depois do evento (sem os nomes, ver `painel`).
+    if ctx.e_coordenacao_geral(edicao_id) or any(
+        v.edicao_id == edicao_id and v.perfil == PERFIL_COORDENACAO_MONITORIA
+        for v in ctx.vinculos
+    ):
         return None
-    except HTTPException:
-        pass
     for v in ctx.vinculos:
         if v.edicao_id == edicao_id and v.perfil == PERFIL_MONITOR:
             return v.instituicoes
@@ -178,6 +183,12 @@ def painel(edicao_id: int, db: BD, ctx: Logado):
         d.criancas += l.criancas
         d.necessidade_especial += sum(1 for x in l.cuidados if x.necessidade_especial)
         d.restricao_alimentar += sum(1 for x in l.cuidados if x.restricao_alimentar)
+
+    # Evento finalizado: os numeros continuam, mas o nome das criancas com
+    # cuidado especial sai do painel de quem nao coordena o evento.
+    if ctx.depois_do_evento(edicao_id):
+        for l in linhas:
+            l.cuidados = []
 
     return PainelMonitoria(
         edicao=edicao.nome,

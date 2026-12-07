@@ -26,6 +26,7 @@ import { buscarProgramacao } from "../services/programacao.js";
 import NucleosDoEvento from "../components/dados/NucleosDoEvento.jsx";
 import DiaDoEvento from "../components/dados/DiaDoEvento.jsx";
 import PainelSerFeliz from "../components/dados/PainelSerFeliz.jsx";
+import AgradecimentoEvento from "../components/feedback/AgradecimentoEvento.jsx";
 import { eCoordenacaoGeral } from "../components/layout/menu.js";
 import { rotuloDia } from "../utils/dinheiro.js";
 
@@ -138,7 +139,7 @@ function ledeDoComissario(r, festaFechada) {
 }
 
 export default function Painel() {
-  const { usuario, pode, vinculoAtivo, edicao, edicaoAtiva } = useSessao();
+  const { usuario, pode, vinculoAtivo, edicao, edicaoAtiva, depoisDoEvento } = useSessao();
 
   // A unica lista do painel tem sete colunas de numero. No celular ficam de pe
   // o nome, quantas criancas e quanto ja esta feito — a pergunta que a secao
@@ -230,7 +231,12 @@ export default function Painel() {
   // O comissario e a coordenacao da captacao entram no sistema para uma
   // coisa: apadrinhar. O banner leva direto ao cadastro do padrinho, de onde
   // o passo a passo segue sozinho.
-  const deComissarios = Boolean(vinculoAtivo?.perfil?.startsWith("Comissarios"));
+  // O apadrinhamento online e captacao como o comissariado: mesmo painel,
+  // mesmo botao de apadrinhar, mesma disposicao dos cartoes.
+  const deComissarios = Boolean(
+    vinculoAtivo?.perfil?.startsWith("Comissarios") ||
+      vinculoAtivo?.perfil === "Apadrinhamento online",
+  );
   const captacao = deComissarios && pode("editar_padrinhos");
   const [detalhe, definirDetalhe] = useState(null);
   // "Ver atividade": so a coordenacao geral e a administracao geral, como os
@@ -430,7 +436,14 @@ export default function Painel() {
               </h1>
               <Rabisco tamanho={40} className="abertura__onda" />
             </div>
-            {programacaoLiberada ? (
+            {depoisDoEvento ? (
+              // O evento acabou: o painel vira o agradecimento. O que a pessoa
+              // fez continua nos numeros abaixo; as listas ficaram com a
+              // coordenacao.
+              <p className="abertura__lede">
+                O Natal Lumen {edicao?.ano ?? ""} chegou ao fim.
+              </p>
+            ) : programacaoLiberada ? (
               // Frase + botao, no mesmo jeito do "Realizar apadrinhamento":
               // tudo numa tag so quebrava em duas linhas no celular e nao
               // parecia clicavel.
@@ -460,6 +473,9 @@ export default function Painel() {
                           : "Acompanhe o panorama da edição e siga para o que precisa da sua mão."}
               </p>
             )}
+            {/* O feedback do fim do evento: a janela abre sozinha, e se a
+                pessoa deixar para depois, o botao fica aqui ate ela responder. */}
+            {edicao?.finalizada && <AgradecimentoEvento larguraTotal={estreita} />}
             {captacao && !estreita && (
               <div className="abertura__cta">
                 <Button onClick={() => navegar("/padrinhos?novo=1")}>Realizar apadrinhamento</Button>
@@ -484,6 +500,9 @@ export default function Painel() {
               </span>
             )}
             {cesta100 && <span className="chip chip--cesta100">⭐ 100% da cesta</span>}
+            {edicao?.finalizada && (
+              <span className="chip chip--discreto abertura__chip-contexto">Evento finalizado</span>
+            )}
             {faltamDias !== null && (
               <span className="chip chip--contagem">
                 {faltamDias === 0
@@ -507,6 +526,16 @@ export default function Painel() {
 
       <Mensagem tipo="erro">{erro}</Mensagem>
 
+      {/* Depois do evento, o painel da equipe abre com o agradecimento. Quem
+          tem numeros continua vendo os dele embaixo; quem nao tem, so isto. */}
+      {depoisDoEvento && (
+        <EmptyState
+          tom="bom"
+          titulo={`Muito obrigada por fazer parte do Natal Lumen ${edicao?.ano ?? ""}!`}
+          corpo="Que Deus te abençoe, e que possamos continuar sempre buscando alcançar ainda mais sorrisos e ser feliz fazendo o outro feliz."
+        />
+      )}
+
       {!vinculoAtivo && !usuario?.admin_geral ? (
         <EmptyState
           titulo="Você ainda não está numa edição"
@@ -521,7 +550,7 @@ export default function Painel() {
 
           {podeVerNumeros && carregando && <Carregando tela>Somando os números...</Carregando>}
 
-          {podeVerNumeros && r && (
+          {podeVerNumeros && r && !(depoisDoEvento && semCriancas) && (
             <>
               <div className="painel__cabeca">
                 <h2 className="painel__titulo">{soMinhas ? "Suas crianças" : r.edicao}</h2>
@@ -541,21 +570,25 @@ export default function Painel() {
 
               {/* Cada crianca precisa de um padrinho de cesta e um de festa.
                   Os dois se comparam ao total de criancas, nunca entre si. */}
-              {!semCriancas && !soLogistica && (
+              {/* O comissario (e o apadrinhamento online) tem DUAS listas: as
+                  criancas de cesta atreladas a ele e as de festa que a
+                  coordenacao passou para ele — nem sempre as mesmas. Cada uma
+                  com o seu numero e o seu andamento; "completas" sai, porque
+                  misturaria as duas. */}
+              {!semCriancas && !soLogistica && soMinhas && (
                 <div className="metricas">
                   <Metrica
-                    rotulo="Crianças"
+                    rotulo="Crianças · cesta"
                     valor={r.criancas}
                     destaque
-                    nota={
-                      /* Para o comissario a instituicao nao e a informacao:
-                         ele quer saber quantas ja estao resolvidas. */
-                      <>
-                        {soMinhas
-                          ? plural(r.criancas - r.completas, "a completar", "a completar")
-                          : plural(r.instituicoes, "instituição", "instituições")}
-                      </>
-                    }
+                    nota="atreladas a você"
+                  />
+                  <Metrica
+                    rotulo="Crianças · festa"
+                    valor={r.festa_criancas ?? 0}
+                    destaque
+                    apagada={festaFechada}
+                    nota={festaFechada ? "ainda não liberada" : "atreladas a você"}
                   />
                   <Metrica
                     rotulo="Apadrinhamento · cesta"
@@ -565,23 +598,54 @@ export default function Painel() {
                     comemorar={cestaCompleta}
                     nota={
                       cestaCompleta
-                        ? soMinhas
-                          ? "todas as suas com padrinho! 🎉"
-                          : "nenhuma criança sem padrinho! 🎉"
+                        ? "todas as suas com padrinho! 🎉"
                         : `faltam ${r.criancas - r.cesta_feitos}`
                     }
                   />
                   <Metrica
                     rotulo="Apadrinhamento · festa"
                     valor={r.festa_feitos}
-                    /* Para o comissario, a festa e a que a coordenacao passou
-                       para ele — nao as criancas da lista de cesta. */
-                    de={soMinhas ? r.festa_criancas : r.criancas}
+                    de={r.festa_criancas}
+                    tom="festa"
+                    apagada={festaFechada}
+                    nota={
+                      festaFechada
+                        ? "ainda não liberada"
+                        : `faltam ${(r.festa_criancas ?? 0) - r.festa_feitos}`
+                    }
+                  />
+                </div>
+              )}
+
+              {!semCriancas && !soLogistica && !soMinhas && (
+                <div className="metricas">
+                  <Metrica
+                    rotulo="Crianças"
+                    valor={r.criancas}
+                    destaque
+                    nota={plural(r.instituicoes, "instituição", "instituições")}
+                  />
+                  <Metrica
+                    rotulo="Apadrinhamento · cesta"
+                    valor={r.cesta_feitos}
+                    de={r.criancas}
+                    tom="cesta"
+                    comemorar={cestaCompleta}
+                    nota={
+                      cestaCompleta
+                        ? "nenhuma criança sem padrinho! 🎉"
+                        : `faltam ${r.criancas - r.cesta_feitos}`
+                    }
+                  />
+                  <Metrica
+                    rotulo="Apadrinhamento · festa"
+                    valor={r.festa_feitos}
+                    de={r.criancas}
                     tom="festa"
                     apagada={festaFechada}
                     nota={
                       !festaFechada
-                        ? `faltam ${(soMinhas ? r.festa_criancas : r.criancas) - r.festa_feitos}`
+                        ? `faltam ${r.criancas - r.festa_feitos}`
                         : "ainda não liberada"
                     }
                   />

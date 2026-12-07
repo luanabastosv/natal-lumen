@@ -78,6 +78,15 @@ class Edicao(Base):
     codigo_fotos: Mapped[str | None] = mapped_column(String(20))
     link_fotos: Mapped[str | None] = mapped_column(String(500))
 
+    # O evento acabou: a administracao geral finalizou a edicao. Dali em
+    # diante a equipe so ve o painel (e responde o feedback); a coordenacao
+    # geral, a administracao e o apadrinhamento online continuam com tudo —
+    # ver `montar_contexto` em seguranca/contexto.py.
+    finalizada_em: Mapped[MomentoOpcional]
+    finalizada_por: Mapped[int | None] = mapped_column(
+        ForeignKey("usuarios.id", ondelete="SET NULL")
+    )
+
     cidade: Mapped[Cidade] = relationship(back_populates="edicoes")
     dias: Mapped[list["DiaEvento"]] = relationship(back_populates="edicao")
     criancas: Mapped[list["Crianca"]] = relationship(back_populates="edicao")

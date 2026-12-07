@@ -88,6 +88,11 @@ def _da_edicao(ctx: ContextoAcesso, edicao_id: int) -> None:
     """Qualquer perfil da edicao ve a programacao (depois de concluida)."""
     if not (ctx.admin_geral or edicao_id in ctx.edicoes):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Sem acesso a esta edicao.")
+    # Evento finalizado: a programacao e do dia que passou. So a coordenacao
+    # geral e a administracao continuam vendo — o apadrinhamento online, que
+    # segue trabalhando, nao precisa dela.
+    if ctx.evento_finalizado(edicao_id) and not ctx.e_coordenacao_geral(edicao_id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "O evento desta edicao foi finalizado.")
 
 
 def _buscar(db: Session, edicao_id: int) -> Programacao | None:

@@ -20,6 +20,12 @@ export const editarEdicao = (id, dados) => api.patch(`/edicoes/${id}`, dados);
 /** A coordenacao geral comeca (ou suspende) o apadrinhamento da festa. */
 export const liberarCampanhaFesta = (id, liberada) =>
   api.put(`/edicoes/${id}/campanha-festa`, { liberada });
+/** O evento acabou: a equipe fica so com o painel. So a administracao geral. */
+export const previaDaFinalizacao = (id) => api.get(`/edicoes/${id}/finalizacao`);
+export const finalizarEdicao = (id, finalizada) =>
+  api.put(`/edicoes/${id}/finalizacao`, { finalizada });
+/** Divide de novo o que falta entre o apadrinhamento online. */
+export const redistribuirOnline = (id) => api.post(`/edicoes/${id}/apadrinhamento-online`);
 export const dependenciasDaEdicao = (id) => api.get(`/edicoes/${id}/dependencias`);
 /** Apaga a edicao com tudo dentro. Pede a senha de quem apaga, de novo. */
 export const apagarEdicao = (id, senha) => api.delete(`/edicoes/${id}?confirmar=true`, { senha });

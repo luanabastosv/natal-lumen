@@ -29,6 +29,7 @@ import Usuarios from "./pages/Usuarios.jsx";
 import CheckinEvento from "./pages/CheckinEvento.jsx";
 import Credenciamento from "./pages/Credenciamento.jsx";
 import FotosEvento from "./pages/FotosEvento.jsx";
+import FeedbackEquipe from "./pages/FeedbackEquipe.jsx";
 import RotaProtegida from "./routes/RotaProtegida.jsx";
 
 // Telas ja construidas. O resto do menu ainda mostra "em construcao".
@@ -47,6 +48,7 @@ const PRONTAS = {
   "/programacao": <Programacao />,
   "/credenciamento": <Credenciamento />,
   "/ser-feliz": <SerFeliz />,
+  "/feedback": <FeedbackEquipe />,
 };
 
 const SECOES = ROTAS.filter((i) => i.para !== "/painel");
@@ -91,6 +93,7 @@ export default function App() {
                       permissoes={item.permissoes}
                       apenasAdmin={item.apenasAdmin}
                       soCoordenacaoGeral={item.soCoordenacaoGeral}
+                      escondeDepoisDoEvento={item.escondeDepoisDoEvento}
                     >
                       {PRONTAS[item.para] ?? <EmBreve />}
                     </RotaProtegida>

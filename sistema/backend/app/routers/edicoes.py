@@ -30,6 +30,9 @@ from app.models import (
 from app.schemas.cadastros import (
     CampanhaFestaIn,
     DependenciasOut,
+    DistribuicaoOut,
+    FinalizacaoIn,
+    FinalizacaoOut,
     DiaDaInstituicaoIn,
     DiaDaInstituicaoOut,
     DiaIn,
@@ -42,7 +45,7 @@ from app.schemas.cadastros import (
 )
 from app.seguranca.contexto import ContextoAcesso
 from app.seguranca.dependencias import Contexto, exige_admin_geral, exige_permissao
-from app.servicos import coordenacao, dias, exclusao
+from app.servicos import apadrinhamento_online, coordenacao, dias, exclusao
 from app.seguranca.reconfirmar import exigir_senha
 from app.servicos.log import registrar
 
@@ -64,6 +67,7 @@ def _saida(edicao: Edicao) -> EdicaoOut:
         valor_festa=edicao.valor_festa,
         ativa=edicao.ativa,
         festa_liberada=edicao.festa_liberada_em is not None,
+        finalizada=edicao.finalizada_em is not None,
     )
 
 
@@ -183,6 +187,81 @@ def campanha_da_festa(edicao_id: int, dados: CampanhaFestaIn, db: BD, ctx: Conte
     db.commit()
     db.refresh(edicao)
     return _saida(edicao)
+
+
+@router.get("/{edicao_id}/finalizacao", response_model=DistribuicaoOut)
+def previa_da_finalizacao(edicao_id: int, db: BD, ctx: Admin):
+    """O que a janela de finalizar mostra antes: quantas criancas faltam e
+    quem esta no apadrinhamento online para recebe-las. Nao muda nada."""
+    edicao = _buscar_edicao(db, ctx, edicao_id)
+    equipe = apadrinhamento_online.equipe_online(db, edicao.id)
+    return DistribuicaoOut(
+        equipe=[{"usuario_id": i, "nome": nome} for i, nome in equipe],
+        criancas=len(apadrinhamento_online.faltando(db, edicao.id)),
+        distribuidas=0,
+    )
+
+
+def _distribuir(db: Session, ctx: ContextoAcesso, edicao: Edicao) -> DistribuicaoOut:
+    resultado = apadrinhamento_online.distribuir(db, edicao)
+    registrar(
+        db, "apadrinhamento_online_distribuido",
+        usuario_id=ctx.usuario.id, tabela="edicoes", registro_id=edicao.id,
+        detalhes={
+            "equipe": resultado["equipe"],
+            # Quem respondia por cada crianca antes: [cesta, festa].
+            "antes": {str(k): v for k, v in resultado.get("antes", {}).items()},
+        },
+    )
+    return DistribuicaoOut(**{k: v for k, v in resultado.items() if k != "antes"})
+
+
+@router.put("/{edicao_id}/finalizacao", response_model=FinalizacaoOut)
+def finalizar(edicao_id: int, dados: FinalizacaoIn, db: BD, ctx: Admin):
+    """Finaliza (ou reabre) o evento desta edicao. So a administracao geral.
+
+    Finalizada, a equipe da edicao fica so com o painel — e la recebe o
+    agradecimento e o feedback. A coordenacao geral, a administracao geral e o
+    apadrinhamento online continuam com tudo. Quem faz o corte e
+    `montar_contexto`, nas permissoes: vale para toda rota de uma vez.
+
+    Ao finalizar, as criancas que ainda faltam (cesta ou festa, sem padrinho
+    nenhum) se dividem entre o apadrinhamento online. Reabrir devolve o acesso
+    a equipe, mas nao desfaz a divisao: o log guarda quem estava antes.
+    """
+    edicao = _buscar_edicao(db, ctx, edicao_id)
+    distribuicao = None
+    if dados.finalizada and edicao.finalizada_em is None:
+        edicao.finalizada_em, edicao.finalizada_por = datetime.now(UTC), ctx.usuario.id
+        registrar(
+            db, "evento_finalizado",
+            usuario_id=ctx.usuario.id, tabela="edicoes", registro_id=edicao.id,
+        )
+        distribuicao = _distribuir(db, ctx, edicao)
+    elif not dados.finalizada and edicao.finalizada_em is not None:
+        edicao.finalizada_em, edicao.finalizada_por = None, None
+        registrar(
+            db, "evento_reaberto",
+            usuario_id=ctx.usuario.id, tabela="edicoes", registro_id=edicao.id,
+        )
+    db.commit()
+    db.refresh(edicao)
+    return FinalizacaoOut(edicao=_saida(edicao), distribuicao=distribuicao)
+
+
+@router.post("/{edicao_id}/apadrinhamento-online", response_model=DistribuicaoOut)
+def redistribuir(edicao_id: int, db: BD, ctx: Admin):
+    """Divide de novo o que ainda falta entre o apadrinhamento online — para
+    quando alguem entra ou sai do time depois de finalizar."""
+    edicao = _buscar_edicao(db, ctx, edicao_id)
+    if edicao.finalizada_em is None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "A divisao do apadrinhamento online e feita depois de finalizar o evento.",
+        )
+    saida = _distribuir(db, ctx, edicao)
+    db.commit()
+    return saida
 
 
 @router.get("/{edicao_id}/dependencias", response_model=DependenciasOut)

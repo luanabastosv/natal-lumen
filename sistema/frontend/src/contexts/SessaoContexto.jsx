@@ -105,6 +105,15 @@ export function ProvedorSessao({ children }) {
       ? edicaoEscolhida
       : (ids[0] ?? null);
 
+    const vinculoAtivo = vinculos.find((v) => v.edicao_id === edicaoAtiva) ?? null;
+    // Evento finalizado: as permissoes da edicao ativa sao as que valem, e
+    // nao a uniao de todas — senao o menu de outra edicao, ainda aberta,
+    // apareceria aqui. O backend ja cortou; a tela so acompanha.
+    const daVez =
+      vinculoAtivo?.depois_do_evento && !usuario?.admin_geral
+        ? new Set(vinculoAtivo.permissoes)
+        : permissoes;
+
     return {
       usuario,
       carregando,
@@ -117,9 +126,13 @@ export function ProvedorSessao({ children }) {
       // A edicao inteira, para quem precisa da cidade ou do nome.
       edicao: edicoes.find((e) => e.id === edicaoAtiva) ?? null,
       escolherEdicao,
-      vinculoAtivo: vinculos.find((v) => v.edicao_id === edicaoAtiva) ?? null,
+      vinculoAtivo,
+      // O evento desta edicao acabou, e para esta pessoa sobra so o painel.
+      depoisDoEvento: Boolean(vinculoAtivo?.depois_do_evento && !usuario?.admin_geral),
+      // A edicao ativa foi finalizada (vale para qualquer perfil).
+      eventoFinalizado: Boolean(edicoes.find((e) => e.id === edicaoAtiva)?.finalizada),
       // So esconde menus. Quem decide de verdade e o backend, em cada rota.
-      pode: (permissao) => Boolean(usuario?.admin_geral) || permissoes.has(permissao),
+      pode: (permissao) => Boolean(usuario?.admin_geral) || daVez.has(permissao),
     };
   }, [
     usuario,

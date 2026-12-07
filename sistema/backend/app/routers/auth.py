@@ -71,6 +71,7 @@ def _montar_saida(db: Session, ctx: ContextoAcesso) -> UsuarioOut:
                     else None
                 ),
                 so_criancas_atribuidas=vinculo.filtrado_por_crianca,
+                depois_do_evento=vinculo.depois_do_evento,
             )
         )
 

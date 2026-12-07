@@ -55,6 +55,7 @@ from app.schemas.criancas import (
     ResumoInstituicao,
 )
 from app.seeds.perfis_permissoes import (
+    PERFIL_APADRINHAMENTO_ONLINE,
     PERFIL_COMISSARIO,
     PERFIL_COORDENACAO,
     PERFIS_COMISSARIADO,
@@ -292,7 +293,9 @@ def _time(db: Session, edicao_id: int) -> dict[int, tuple[str, set[int], str]]:
             # A conta de administracao geral entra pela consulta de baixo, com
             # a cidade inteira na mao, mesmo que tambem tenha vinculo aqui.
             Usuario.admin_geral.is_(False),
-            Perfil.nome.in_((*PERFIS_COMISSARIADO, PERFIL_COORDENACAO)),
+            Perfil.nome.in_(
+                (*PERFIS_COMISSARIADO, PERFIL_COORDENACAO, PERFIL_APADRINHAMENTO_ONLINE)
+            ),
         )
         .order_by(Usuario.nome)
     ).all()

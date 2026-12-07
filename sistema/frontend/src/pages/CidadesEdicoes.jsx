@@ -9,6 +9,7 @@ import EmptyState from "../components/feedback/EmptyState.jsx";
 import Mensagem from "../components/feedback/Mensagem.jsx";
 import Modal from "../components/feedback/Modal.jsx";
 import FichaSimples from "../components/dados/FichaSimples.jsx";
+import FinalizarEvento from "../components/dados/FinalizarEvento.jsx";
 import { useNotificar } from "../contexts/useNotificar.js";
 import { useSessao } from "../contexts/useSessao.js";
 import useTelaEstreita from "../hooks/useTelaEstreita.js";
@@ -72,6 +73,8 @@ export default function CidadesEdicoes() {
   // e o que sai dela vai para uma janela, a um toque.
   const estreita = useTelaEstreita();
   const [detalheEdicao, definirDetalheEdicao] = useState(null);
+  // A janela de finalizar o evento: { edicao, acao }.
+  const [finalizando, definirFinalizando] = useState(null);
 
   const [formCidade, definirFormCidade] = useState(null);
   const [formEdicao, definirFormEdicao] = useState(null);
@@ -464,8 +467,11 @@ export default function CidadesEdicoes() {
                   )}
                   <td>
                     <span className={`etiqueta ${e.ativa ? "etiqueta--ok" : "etiqueta--neutra"}`}>
-                      {e.ativa ? "Ativa" : "Encerrada"}
+                      {e.ativa ? "Ativa" : "Arquivada"}
                     </span>
+                    {e.finalizada && (
+                      <span className="etiqueta etiqueta--neutra etiqueta--junto">Evento finalizado</span>
+                    )}
                   </td>
                   <td className="tabela__acoes" onClick={(ev) => ev.stopPropagation()}>
                     <MenuAcoes
@@ -478,7 +484,18 @@ export default function CidadesEdicoes() {
                         { rotulo: "Editar", aoEscolher: () => abrirFormEdicao(e) },
                         { rotulo: "Dias do evento", aoEscolher: () => abrirDias(e) },
                         {
-                          rotulo: e.ativa ? "Encerrar" : "Reabrir",
+                          rotulo: e.finalizada ? "Reabrir o evento" : "Finalizar o evento",
+                          aoEscolher: () =>
+                            definirFinalizando({ edicao: e, acao: e.finalizada ? "reabrir" : "finalizar" }),
+                        },
+                        e.finalizada && {
+                          rotulo: "Dividir apadrinhamento online",
+                          aoEscolher: () => definirFinalizando({ edicao: e, acao: "dividir" }),
+                        },
+                        {
+                          // Arquivar e arrumacao de cadastro: nao muda o acesso
+                          // de ninguem (isso e o "Finalizar o evento", acima).
+                          rotulo: e.ativa ? "Arquivar edição" : "Desarquivar edição",
                           aoEscolher: () => alternarEdicao(e),
                         },
                         {
@@ -702,12 +719,33 @@ export default function CidadesEdicoes() {
             {
               rotulo: "Situação",
               valor: (
-                <span className={`etiqueta ${detalheEdicao.ativa ? "etiqueta--ok" : "etiqueta--neutra"}`}>
-                  {detalheEdicao.ativa ? "Ativa" : "Encerrada"}
-                </span>
+                <>
+                  <span className={`etiqueta ${detalheEdicao.ativa ? "etiqueta--ok" : "etiqueta--neutra"}`}>
+                    {detalheEdicao.ativa ? "Ativa" : "Arquivada"}
+                  </span>
+                  {detalheEdicao.finalizada && (
+                    <span className="etiqueta etiqueta--neutra etiqueta--junto">Evento finalizado</span>
+                  )}
+                </>
               ),
             },
           ]}
+        />
+      )}
+
+      {finalizando && (
+        <FinalizarEvento
+          edicao={finalizando.edicao}
+          acao={finalizando.acao}
+          aoFechar={() => definirFinalizando(null)}
+          aoConcluir={(texto) => {
+            definirFinalizando(null);
+            notificar(texto);
+            listarEdicoes()
+              .then(definirEdicoes)
+              .catch(() => {});
+            recarregarEdicoes().catch(() => {});
+          }}
         />
       )}
 

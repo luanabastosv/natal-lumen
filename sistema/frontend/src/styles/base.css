@@ -9731,3 +9731,157 @@ button.checkin-lista__botao:not(:disabled):active {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ---------- feedback da equipe (pages/FeedbackEquipe.jsx) ----------
+   As duas perguntas lado a lado, cada resposta uma citacao, e quem disse
+   embaixo em letra miuda: o que se le primeiro e o que foi dito. */
+.feedback-resumo {
+  max-width: 480px;
+  margin-bottom: var(--space-5);
+}
+
+.feedback-colunas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--layout-gap);
+  margin-top: var(--space-5);
+  align-items: start;
+}
+
+.feedback-coluna__qtd {
+  font-weight: var(--weight-label);
+  color: var(--text-on-light-muted);
+}
+
+.feedback-coluna__lista {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+}
+
+.feedback-coluna__item {
+  padding: var(--space-4) 0;
+  border-top: var(--stroke-hairline) solid var(--border-light);
+}
+
+.feedback-coluna__item:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.feedback-coluna__texto {
+  margin: 0 0 var(--space-2);
+  color: var(--text-on-light-primary);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.feedback-coluna__autor {
+  font-size: var(--size-caption);
+  color: var(--text-on-light-muted);
+}
+
+@media (max-width: 860px) {
+  .feedback-colunas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- agradecimento do fim do evento (AgradecimentoEvento.jsx) ---------- */
+.agradecimento {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.agradecimento__texto {
+  margin: 0;
+  color: var(--text-on-light-secondary);
+}
+
+/* ---------- finalizar o evento (FinalizarEvento.jsx) ---------- */
+.finalizar {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.finalizar p {
+  margin: 0;
+}
+
+.finalizar__divisao p {
+  margin-top: var(--space-2);
+  color: var(--text-on-light-secondary);
+}
+
+.finalizar__aviso {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  color: var(--text-on-light-primary);
+}
+
+.finalizar__aviso svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--color-primary);
+}
+
+/* Duas etiquetas na mesma celula ("Ativa" e "Evento finalizado"). */
+.etiqueta--junto {
+  margin-left: var(--space-2);
+}
+
+/* Duas perguntas lado a lado no computador (as duas notas, os dois textos). */
+.agradecimento__par {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-6);
+  align-items: start;
+}
+
+.agradecimento__par > .campo {
+  margin-bottom: 0;
+}
+
+@media (max-width: 720px) {
+  .agradecimento__par {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Pe de janela com o secundario na ponta esquerda e o primario na direita. */
+.barra-acoes--pontas {
+  justify-content: space-between;
+  margin: 0;
+}
+
+/* O negrito do agradecimento sai na cor do titulo: e o que se le primeiro. */
+.agradecimento__texto strong {
+  color: var(--text-on-light-primary);
+}
+
+/* A estrelinha amarela na frente de cada pergunta, como um marcador. */
+.agradecimento__pergunta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.agradecimento__estrela {
+  display: inline-flex;
+  color: var(--amarelo-500);
+}
+
+.agradecimento__estrela svg {
+  fill: currentColor;
+}
+
+/* A dica dentro do campo: mais leve e em italico, para nao competir com o
+   que a pessoa escreve. */
+.agradecimento .campo__controle::placeholder {
+  font-weight: 400;
+  font-style: italic;
+  color: var(--text-on-light-muted);
+  /* Clara o bastante para nao parecer ja escrita. */
+  opacity: 0.6;
+}

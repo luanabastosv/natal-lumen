@@ -22,7 +22,7 @@ export function pedeInstituicoes(perfil) {
  *  `so_criancas_atribuidas` no vinculo ja gravado, e esta lista vale enquanto
  *  a escolha ainda esta na tela.
  */
-export const PERFIS_POR_CRIANCA = ["Comissarios - comissario"];
+export const PERFIS_POR_CRIANCA = ["Comissarios - comissario", "Apadrinhamento online"];
 
 export function veSoCriancasAtribuidas(perfil) {
   return PERFIS_POR_CRIANCA.includes(perfil?.nome);
@@ -75,6 +75,9 @@ const ROTULOS = {
   "Monitoria - coordenacao": "Monitoria - coordenação",
   "Monitoria - monitores": "Monitoria - monitores",
   Estrutura: "Estrutura",
+  // Capta padrinhos online, inclusive depois do evento: ao finalizar a edicao,
+  // as criancas que faltam se dividem entre quem tem este perfil.
+  "Apadrinhamento online": "Apadrinhamento online",
   // A equipe que reza pelas criancas e marca as vivencias na lista.
   Intercessao: "Intercessão",
   // Nao e um perfil da base: e o atributo da conta que alcanca tudo. Aparece

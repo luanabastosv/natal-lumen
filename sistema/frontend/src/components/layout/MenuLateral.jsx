@@ -104,12 +104,17 @@ function useCheckoutAberto(edicaoAtiva, perguntar) {
 }
 
 export default function MenuLateral({ aoNavegar, recolhida = false }) {
-  const { pode, usuario, vinculoAtivo, edicaoAtiva } = useSessao();
+  const { pode, usuario, vinculoAtivo, edicaoAtiva, eventoFinalizado } = useSessao();
   const checkout = useCheckoutAberto(
     edicaoAtiva,
     pode("fazer_checkin") && !usuario?.admin_geral,
   );
-  const entradas = menuVisivel(pode, { usuario, vinculoAtivo, checkoutAberto: checkout });
+  const entradas = menuVisivel(pode, {
+    usuario,
+    vinculoAtivo,
+    checkoutAberto: checkout,
+    eventoFinalizado,
+  });
 
   return (
     <nav className="menu" aria-label="Menu principal">

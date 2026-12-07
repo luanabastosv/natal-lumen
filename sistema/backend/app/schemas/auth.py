@@ -30,6 +30,8 @@ class VinculoOut(BaseModel):
     # inteira da instituicao. O frontend usa isto para nao oferecer o filtro
     # por responsavel a quem so tem um responsavel possivel: ele mesmo.
     so_criancas_atribuidas: bool = False
+    # A edicao foi finalizada e este perfil ficou so com o painel.
+    depois_do_evento: bool = False
 
 
 class UsuarioOut(BaseModel):

@@ -187,6 +187,16 @@ PERFIS: dict[str, tuple[str, tuple[str, ...]]] = {
         "Reza pelas criancas e marca as vivencias de intercessao",
         ("ver_criancas", "interceder", "ver_painel_intercessao"),
     ),
+    # Desde 07/12/2026: quem continua captando padrinhos depois do evento (a
+    # festa segue). Trabalha como o comissario — so as criancas atribuidas a
+    # ele —, mas sem a cerca da instituicao: ao finalizar a edicao, as
+    # criancas que faltam se dividem entre as pessoas deste perfil, de
+    # qualquer instituicao. E o unico perfil, alem da coordenacao, que nao
+    # perde o acesso quando o evento e finalizado.
+    "Apadrinhamento online": (
+        "Capta padrinhos online, inclusive depois do evento, das criancas atribuidas a ele",
+        COMISSARIADO,
+    ),
     # Desde 05/12/2026: ve a edicao inteira — lista geral, dados e cartoes das
     # criancas, sem editar nada — e marca na pagina Ser Feliz o padrinho que
     # retirou o cartao presencialmente.
@@ -209,7 +219,7 @@ PERFIS_FILTRADOS_POR_INSTITUICAO = ("Comissarios - comissario", "Monitoria - mon
 #
 # Consequencia de proposito: crianca sem responsavel nao aparece para nenhum
 # comissario — ela so existe para a coordenacao, que e quem distribui a lista.
-PERFIS_FILTRADOS_POR_CRIANCA = ("Comissarios - comissario",)
+PERFIS_FILTRADOS_POR_CRIANCA = ("Comissarios - comissario", "Apadrinhamento online")
 
 # Perfis que respondem por um grupo da comunidade (usuario_edicao.grupo_id).
 # So o comissario: os monitores respondem pela instituicao e a coordenacao
@@ -237,6 +247,15 @@ PERFIS_COMISSARIADO = ("Comissarios - coordenacao", "Comissarios - comissario")
 PERFIL_COMISSARIO = "Comissarios - comissario"
 PERFIL_COORDENACAO = "Coordenacao"
 PERFIL_INTERCESSAO = "Intercessao"
+PERFIL_APADRINHAMENTO_ONLINE = "Apadrinhamento online"
+
+# Depois que a administracao finaliza a edicao, so estes perfis continuam com
+# as permissoes de sempre. Os demais ficam so com o painel: o que sobra do
+# trabalho deles e o agradecimento e o feedback.
+PERFIS_DEPOIS_DO_EVENTO = (PERFIL_COORDENACAO, PERFIL_APADRINHAMENTO_ONLINE)
+PERMISSOES_DEPOIS_DO_EVENTO = frozenset(
+    {"ver_painel", "ver_painel_logistica", "ver_painel_intercessao"}
+)
 
 
 def semear(db: Session) -> tuple[int, int]:

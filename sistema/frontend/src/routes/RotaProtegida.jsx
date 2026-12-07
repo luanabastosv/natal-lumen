@@ -19,9 +19,12 @@ export default function RotaProtegida({
   apenasAdmin = false,
   // So a coordenacao geral do evento (e a administracao geral).
   soCoordenacaoGeral = false,
+  // Some depois que o evento da edicao e finalizado (a programacao).
+  escondeDepoisDoEvento = false,
   children,
 }) {
-  const { autenticado, carregando, pode, usuario, vinculoAtivo } = useSessao();
+  const { autenticado, carregando, pode, usuario, vinculoAtivo, depoisDoEvento, eventoFinalizado } =
+    useSessao();
 
   if (carregando) {
     return <Carregando tela>Verificando sua sessão...</Carregando>;
@@ -51,8 +54,26 @@ export default function RotaProtegida({
   }
 
   const exigidas = permissoes ?? (permissao ? [permissao] : []);
+  const negada = exigidas.length > 0 && !exigidas.some((p) => pode(p));
 
-  if (exigidas.length > 0 && !exigidas.some((p) => pode(p))) {
+  // O evento acabou: quem chega por um link guardado encontra o motivo, e nao
+  // um "sem acesso" que parece erro.
+  const escondida =
+    escondeDepoisDoEvento && eventoFinalizado && !eCoordenacaoGeral(usuario, vinculoAtivo);
+  if ((depoisDoEvento && negada) || escondida) {
+    return (
+      <EmptyState
+        titulo="O evento terminou"
+        corpo={
+          depoisDoEvento
+            ? "Obrigado por tudo o que você fez nesta edição! Os dados das crianças e dos padrinhos ficam agora com a coordenação. Seu painel continua aberto."
+            : "A programação era do dia do evento, que já passou."
+        }
+      />
+    );
+  }
+
+  if (negada) {
     return (
       <EmptyState
         titulo="Você não tem acesso a esta seção"

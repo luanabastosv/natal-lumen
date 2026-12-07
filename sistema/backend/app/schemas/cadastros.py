@@ -51,10 +51,35 @@ class EdicaoOut(BaseModel):
     ativa: bool
     # A coordenacao geral ja deu a largada no apadrinhamento da festa.
     festa_liberada: bool = False
+    # O evento acabou: a equipe ve so o painel (ver routers/edicoes.py).
+    finalizada: bool = False
 
 
 class CampanhaFestaIn(BaseModel):
     liberada: bool
+
+
+class FinalizacaoIn(BaseModel):
+    finalizada: bool
+
+
+class PessoaOnline(BaseModel):
+    usuario_id: int
+    nome: str
+    criancas: int = 0
+
+
+class DistribuicaoOut(BaseModel):
+    """As criancas que faltam e como ficaram divididas no apadrinhamento online."""
+
+    equipe: list[PessoaOnline]
+    criancas: int
+    distribuidas: int
+
+
+class FinalizacaoOut(BaseModel):
+    edicao: EdicaoOut
+    distribuicao: DistribuicaoOut | None = None
 
 
 class DiaIn(BaseModel):

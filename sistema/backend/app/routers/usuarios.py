@@ -39,6 +39,7 @@ from app.schemas.usuarios import (
 )
 from app.seguranca.contexto import ContextoAcesso
 from app.seeds.perfis_permissoes import (
+    PERFIL_APADRINHAMENTO_ONLINE,
     PERFIL_COMISSARIO,
     PERFIL_COORDENACAO,
     PERFIS_COM_GRUPO,
@@ -280,6 +281,11 @@ def _soltar_criancas_fora_do_alcance(db: Session, vinculo: UsuarioEdicao) -> int
     # A coordenacao ativa alcanca a edicao inteira: crianca no nome dela nunca
     # sai do alcance por instituicao, porque instituicao nao a limita.
     if vinculo.ativo and vinculo.perfil.nome == PERFIL_COORDENACAO:
+        return 0
+    # O apadrinhamento online tambem nao tem cerca de instituicao: as criancas
+    # no nome dele sao dele, de qualquer instituicao. Sem isto, passar um
+    # comissario para o online soltaria todas as criancas dele.
+    if vinculo.ativo and vinculo.perfil.nome == PERFIL_APADRINHAMENTO_ONLINE:
         return 0
 
     ainda_alcanca: set[int] = set()
