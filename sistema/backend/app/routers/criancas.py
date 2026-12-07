@@ -273,6 +273,16 @@ def _time(db: Session, edicao_id: int) -> dict[int, tuple[str, set[int], str]]:
         ).all()
     )
 
+    # Depois do evento finalizado, so quem segue trabalhando pode ficar com uma
+    # crianca: a coordenacao geral, o apadrinhamento online e a administracao.
+    # Os comissarios saem da lista (e do seletor de responsavel); as criancas
+    # que ja estao no nome deles continuam, como historico.
+    quem_pode = (
+        (PERFIL_COORDENACAO, PERFIL_APADRINHAMENTO_ONLINE)
+        if edicao.finalizada_em is not None
+        else (*PERFIS_COMISSARIADO, PERFIL_COORDENACAO, PERFIL_APADRINHAMENTO_ONLINE)
+    )
+
     time: dict[int, tuple[str, set[int], str]] = {}
 
     linhas = db.execute(
@@ -293,9 +303,7 @@ def _time(db: Session, edicao_id: int) -> dict[int, tuple[str, set[int], str]]:
             # A conta de administracao geral entra pela consulta de baixo, com
             # a cidade inteira na mao, mesmo que tambem tenha vinculo aqui.
             Usuario.admin_geral.is_(False),
-            Perfil.nome.in_(
-                (*PERFIS_COMISSARIADO, PERFIL_COORDENACAO, PERFIL_APADRINHAMENTO_ONLINE)
-            ),
+            Perfil.nome.in_(quem_pode),
         )
         .order_by(Usuario.nome)
     ).all()
