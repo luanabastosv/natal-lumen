@@ -80,6 +80,9 @@ function guardar(codigo, checkin) {
 export default function CheckinEvento() {
   const { codigo } = useParams();
   const [invalido, definirInvalido] = useState(false);
+  // null enquanto confere: o formulario so aparece quando o credenciamento
+  // esta aberto, para nao piscar e sumir fora do evento.
+  const [aberto, definirAberto] = useState(null);
   const [feito, definirFeito] = useState(() => lerGuardado(codigo));
 
   const [nome, definirNome] = useState("");
@@ -93,9 +96,14 @@ export default function CheckinEvento() {
 
   useEffect(() => {
     // So confere se o QR existe: o nome da edicao aparece no ingresso.
-    conferirQrCode(codigo).catch((e) => {
-      if (e.status === 404) definirInvalido(true);
-    });
+    conferirQrCode(codigo)
+      .then((r) => definirAberto(r.aberto !== false))
+      .catch((e) => {
+        if (e.status === 404) definirInvalido(true);
+        // Sem internet na hora de conferir: mostra o formulario, e o envio diz
+        // se nao deu.
+        else definirAberto(true);
+      });
   }, [codigo]);
 
   useEffect(() => {
@@ -167,6 +175,21 @@ export default function CheckinEvento() {
         </section>
       </div>
     );
+  }
+
+  if (aberto === false) {
+    return (
+      <div className="checkin">
+        <section className="checkin__aviso">
+          <img src={MASCOTE} alt="" className="checkin__mascote" />
+          <p>O credenciamento do evento foi encerrado. Obrigado por ter vindo!</p>
+        </section>
+      </div>
+    );
+  }
+
+  if (aberto === null && !feito) {
+    return <div className="checkin" />;
   }
 
   if (feito) {

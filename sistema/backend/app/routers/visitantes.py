@@ -60,6 +60,8 @@ ALFABETO_CODIGO = "abcdefghjkmnpqrstuvwxyz23456789"
 # ------------------------------------------------------------------ esquemas
 class EdicaoPublica(BaseModel):
     edicao: str
+    # False fora do evento: a pagina mostra o aviso de encerrado, sem o formulario.
+    aberto: bool
 
 
 class Credenciamento(BaseModel):
@@ -322,7 +324,9 @@ def edicao_publica(codigo: str, db: BD):
 
     Nao diz quantas pessoas ja fizeram o check-in, nem o link das fotos.
     """
-    return EdicaoPublica(edicao=_edicao_por_codigo(db, codigo).nome)
+    return EdicaoPublica(
+        edicao=_edicao_por_codigo(db, codigo).nome, aberto=config.credenciamento_aberto
+    )
 
 
 @router.post("/publico/{codigo}", response_model=CheckinFeito)
@@ -342,6 +346,8 @@ def credenciar(codigo: str, dados: Credenciamento, db: BD):
     estavam, e o caso vai para o log.
     """
     edicao = _edicao_por_codigo(db, codigo)
+    if not config.credenciamento_aberto:
+        raise HTTPException(status.HTTP_410_GONE, "O credenciamento deste evento foi encerrado.")
     agora = datetime.now(UTC)
     campos = {
         "nome": dados.nome,

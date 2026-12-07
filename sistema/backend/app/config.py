@@ -163,6 +163,14 @@ class Config(BaseSettings):
     # passam por cima, como no check-in.
     checkout_abre_as: str = "15:30"
 
+    # --- Credenciamento (o QR Code da entrada, /acesso/c/) ---
+    # Fechado fora do evento: a pagina e publica e o codigo esta impresso, e
+    # nao ha por que gravar check-in de quem le o QR depois. Fechado, a pagina
+    # diz que o credenciamento acabou e o envio e recusado (410). A pagina das
+    # fotos (/acesso/f/) nao depende disto. Para o proximo evento:
+    # CREDENCIAMENTO_ABERTO=true no .env do servidor e reiniciar a API.
+    credenciamento_aberto: bool = False
+
     # --- Publicacao ---
     ambiente: str = "desenvolvimento"
     root_path: str = "/acesso/api"

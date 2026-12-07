@@ -10,7 +10,9 @@
      quem nao esta logado levam 403/401; a coordenacao de outra edicao, 403;
   4. um QR Code por edicao (os dois dias): o de 2027 nao abre 2026;
   5. o convite antes das fotos: o "faltam" do painel (sem desistentes, so o
-     pago, festa so quando aberta) e o link do WhatsApp da coordenacao.
+     pago, festa so quando aberta) e o link do WhatsApp da coordenacao;
+  6. fora do evento o credenciamento fecha: a pagina avisa e o envio da 410,
+     e a pagina das fotos continua.
 
 Rodar com:  python -m tests.test_visitantes
 """
@@ -104,6 +106,10 @@ def entrar(cliente: TestClient, email: str):
 
 
 def main() -> None:
+    # O credenciamento fica fechado fora do evento; aqui ele abre, e o fechado
+    # e testado no fim.
+    aberto_antes = config.credenciamento_aberto
+    config.credenciamento_aberto = True
     db = SessionLocal()
     log_inicial = db.scalar(select(func.max(LogAtividade.id))) or 0
     limpar(db)
@@ -373,7 +379,25 @@ def main() -> None:
                  n26 == 3 and n27 == 1, f"{n26} {n27}")
         r = c27.get("/visitantes", params={"edicao_id": outra.id})
         verifica("a planilha de 2027 nao mostra os de 2026", len(r.json()["visitantes"]) == 1)
+
+        print("\nCredenciamento fechado (fora do evento)")
+        r = anon.get(f"/visitantes/publico/{cod}")
+        verifica("aberto, a pagina diz que esta aberto", r.json().get("aberto") is True, r.text[:200])
+        config.credenciamento_aberto = False
+        r = anon.get(f"/visitantes/publico/{cod}")
+        verifica("fechado, a pagina ainda abre e diz que fechou",
+                 r.status_code == 200 and r.json().get("aberto") is False, r.text[:200])
+        antes = db.scalar(select(func.count()).where(Visitante.edicao_id == edicao.id))
+        r = checkin(anon, cod, "Depois Do Evento", "85955554444")
+        depois = db.scalar(select(func.count()).where(Visitante.edicao_id == edicao.id))
+        verifica("e o envio e recusado (410), sem gravar nada",
+                 r.status_code == 410 and antes == depois, f"{r.status_code} {antes} {depois}")
+        r = anon.get(f"/visitantes/publico/{cod}/fotos")
+        verifica("a pagina das fotos continua abrindo", r.status_code == 200, str(r.status_code))
+        r = anon.get("/visitantes/publico/nao-existe")
+        verifica("codigo que nao existe continua 404", r.status_code == 404, str(r.status_code))
     finally:
+        config.credenciamento_aberto = aberto_antes
         limpar(db, log_inicial)
         db.close()
 
