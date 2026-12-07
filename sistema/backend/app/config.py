@@ -55,6 +55,9 @@ class Config(BaseSettings):
     # token e renovado sozinho quando falta pouco (ver renovar_faltando_minutos).
     sessao_horas: int = 4
     renovar_faltando_minutos: int = 60
+    # Teto da sessao, mesmo em uso: passado isso desde o login, ela nao e mais
+    # renovada e a pessoa entra de novo. Uma semana cobre a semana do evento.
+    sessao_max_horas: int = 168
     token_primeiro_acesso_horas: int = 72
     max_tentativas_falhas: int = 5
     bloqueio_minutos: int = 15

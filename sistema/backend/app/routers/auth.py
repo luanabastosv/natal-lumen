@@ -131,7 +131,7 @@ def login(dados: LoginIn, resposta: Response, request: Request, db: BD):
     # coordenacao para sempre.
     usuario.pediu_senha_em = None
 
-    token, csrf = criar_token(usuario.id)
+    token, csrf = criar_token(usuario.id, usuario.versao_sessao)
     gravar_cookies(resposta, token, csrf)
 
     registrar(db, "login", usuario_id=usuario.id)
@@ -185,6 +185,10 @@ def definir_senha(dados: DefinirSenhaIn, db: BD):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Link invalido.")
 
     usuario.senha_hash = gerar_hash(dados.senha)
+    # Senha nova encerra todas as sessoes abertas com a antiga, em qualquer
+    # aparelho. Quem pede a redefinicao pode estar justamente tirando alguem
+    # da propria conta.
+    usuario.versao_sessao += 1
     # Definir a senha tambem solta a conta de um bloqueio em curso, e encerra o
     # pedido: era exatamente isto que a pessoa estava esperando.
     usuario.tentativas_falhas = 0

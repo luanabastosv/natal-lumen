@@ -48,6 +48,13 @@ class Usuario(Base):
     # quem esta esperando, e o coordenador gera o link. Sem isto o pedido morria
     # no log, que ninguem le.
     pediu_senha_em: Mapped[MomentoOpcional]
+
+    # Vai dentro de todo token de sessao. Definir a senha soma 1, e todo token
+    # emitido antes deixa de valer na hora — inclusive a copia de um cookie
+    # roubado, que a renovacao automatica manteria viva para sempre.
+    versao_sessao: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
     criado_em: Mapped[CriadoEm]
 
     # passive_deletes deixa o CASCADE do banco fazer o trabalho. Sem isso o

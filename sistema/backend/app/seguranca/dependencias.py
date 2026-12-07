@@ -18,7 +18,13 @@ from app.config import config
 from app.database import get_db
 from app.models import Usuario
 from app.seguranca.contexto import ContextoAcesso, montar_contexto
-from app.seguranca.sessao import criar_token, gravar_cookies, ler_token, perto_de_expirar
+from app.seguranca.sessao import (
+    criar_token,
+    gravar_cookies,
+    ler_token,
+    perto_de_expirar,
+    pode_renovar,
+)
 from app.servicos.sessoes import esta_revogada
 
 METODOS_QUE_ALTERAM = {"POST", "PUT", "PATCH", "DELETE"}
@@ -50,11 +56,16 @@ def usuario_atual(
     if usuario is None or not usuario.ativo:
         raise NAO_AUTENTICADO
 
+    # A senha foi definida depois que este token saiu: ele morreu junto com a
+    # senha antiga. E o que tira de dentro quem tiver uma copia do cookie.
+    if sessao.versao != usuario.versao_sessao:
+        raise NAO_AUTENTICADO
+
     # Quem esta usando o sistema ganha um token novo antes de o atual expirar.
     # E o que permite a sessao ser curta sem obrigar a entrar de novo no meio
     # do trabalho.
-    if perto_de_expirar(sessao):
-        novo_token, novo_csrf = criar_token(usuario.id)
+    if perto_de_expirar(sessao) and pode_renovar(sessao):
+        novo_token, novo_csrf = criar_token(usuario.id, usuario.versao_sessao, sessao.inicio)
         gravar_cookies(resposta, novo_token, novo_csrf)
         # O CSRF muda junto; o cabecalho do pedido ATUAL ainda e o antigo.
         request.state.csrf_da_sessao = sessao.csrf

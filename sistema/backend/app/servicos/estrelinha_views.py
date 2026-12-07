@@ -15,7 +15,9 @@ from sqlalchemy.engine import Connection
 # Credencial, e nao informacao do evento.
 TABELAS_DE_FORA = {"alembic_version", "tokens_acesso", "sessoes_revogadas"}
 # Colunas de credencial em tabelas que ela ve.
-COLUNAS_DE_FORA = {"usuarios": {"senha_hash", "tentativas_falhas", "bloqueado_ate"}}
+COLUNAS_DE_FORA = {
+    "usuarios": {"senha_hash", "tentativas_falhas", "bloqueado_ate", "versao_sessao"}
+}
 
 
 def recriar(conexao: Connection) -> list[str]:

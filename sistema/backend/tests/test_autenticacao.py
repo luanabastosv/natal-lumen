@@ -9,6 +9,7 @@ Cria dados marcados com ZZ_AUTH e apaga tudo no fim.
 
 from datetime import UTC, datetime, timedelta
 
+import jwt
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select
 
@@ -398,6 +399,62 @@ def main() -> None:
         db.expire_all()
         verifica("e o pedido para de aparecer para a coordenacao",
                  db.get(Usuario, novato.id).pediu_senha_em is None)
+
+        print("\nSenha nova encerra as sessoes abertas")
+        # c2 entrou ANTES desta ultima troca de senha. E o cookie de quem
+        # roubou a sessao: a vitima redefine a senha justamente para tira-lo.
+        r = c2.get("/auth/eu")
+        verifica("a sessao aberta antes da senha nova cai", r.status_code == 401, str(r.status_code))
+        copia = TestClient(app)
+        copia.cookies.set(config.cookie_nome, next(ck.value for ck in c2.cookies.jar
+                                                   if ck.name == config.cookie_nome and ck.path == "/"), path="/")
+        verifica("e a copia do cookie tambem",
+                 copia.get("/auth/eu").status_code == 401)
+        c4 = TestClient(app)
+        r = entrar(c4, novato.email)
+        verifica("a senha nova abre sessao nova", r.status_code == 200, r.text[:120])
+        verifica("e ela vale", c4.get("/auth/eu").status_code == 200)
+
+        def token_feito(usuario_id, *, ini=None, sv=None, falta_min=10):
+            agora = datetime.now(UTC)
+            payload = {"sub": str(usuario_id), "csrf": "x", "jti": f"teste-{agora.timestamp()}",
+                       "iat": agora - timedelta(hours=config.sessao_horas) + timedelta(minutes=falta_min),
+                       "exp": agora + timedelta(minutes=falta_min)}
+            if sv is not None:
+                payload["sv"] = sv
+            if ini is not None:
+                payload["ini"] = int(ini.timestamp())
+            return jwt.encode(payload, config.jwt_secret, algorithm=config.jwt_algoritmo)
+
+        def pedir(token):
+            cliente = TestClient(app)
+            cliente.cookies.set(config.cookie_nome, token, path="/")
+            r = cliente.get("/auth/eu")
+            novo = next((ck.value for ck in cliente.cookies.jar
+                         if ck.name == config.cookie_nome and ck.value != token), None)
+            return r.status_code, novo
+
+        db.expire_all()
+        versao = db.get(Usuario, novato.id).versao_sessao
+        verifica("cada senha definida soma uma versao", versao == 2, str(versao))
+
+        inicio = datetime.now(UTC) - timedelta(hours=30)
+        status_, novo = pedir(token_feito(novato.id, sv=versao, ini=inicio))
+        lido = jwt.decode(novo, config.jwt_secret, algorithms=[config.jwt_algoritmo]) if novo else {}
+        verifica("perto de expirar, a sessao e renovada", status_ == 200 and novo is not None, str(status_))
+        verifica("e o token novo guarda a versao e o inicio do login",
+                 lido.get("sv") == versao and lido.get("ini") == int(inicio.timestamp()), str(lido))
+
+        velho = datetime.now(UTC) - timedelta(hours=config.sessao_max_horas + 1)
+        status_, novo = pedir(token_feito(novato.id, sv=versao, ini=velho))
+        verifica("passado o teto desde o login, a sessao NAO e renovada (expira sozinha)",
+                 status_ == 200 and novo is None, f"{status_} {novo is not None}")
+
+        status_, _ = pedir(token_feito(cenario["coord"].id))
+        verifica("token de antes da mudanca (sem versao) segue valendo para quem nao trocou a senha",
+                 status_ == 200, str(status_))
+        status_, _ = pedir(token_feito(novato.id))
+        verifica("mas nao para quem trocou", status_ == 401, str(status_))
 
         print("\nIsolamento de dados (o mais importante)")
         db.expire_all()
