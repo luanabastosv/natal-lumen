@@ -80,9 +80,10 @@ function guardar(codigo, checkin) {
 export default function CheckinEvento() {
   const { codigo } = useParams();
   const [invalido, definirInvalido] = useState(false);
-  // null enquanto confere: o formulario so aparece quando o credenciamento
-  // esta aberto, para nao piscar e sumir fora do evento.
-  const [aberto, definirAberto] = useState(null);
+  // A edicao do QR e se o credenciamento dela esta aberto: so nos dias do
+  // evento DESTA edicao. null enquanto confere, para o formulario nao piscar
+  // e sumir fora do evento.
+  const [qr, definirQr] = useState(null);
   const [feito, definirFeito] = useState(() => lerGuardado(codigo));
 
   const [nome, definirNome] = useState("");
@@ -97,12 +98,12 @@ export default function CheckinEvento() {
   useEffect(() => {
     // So confere se o QR existe: o nome da edicao aparece no ingresso.
     conferirQrCode(codigo)
-      .then((r) => definirAberto(r.aberto !== false))
+      .then((r) => definirQr(r))
       .catch((e) => {
         if (e.status === 404) definirInvalido(true);
         // Sem internet na hora de conferir: mostra o formulario, e o envio diz
         // se nao deu.
-        else definirAberto(true);
+        else definirQr({ situacao: "aberto" });
       });
   }, [codigo]);
 
@@ -177,18 +178,25 @@ export default function CheckinEvento() {
     );
   }
 
-  if (aberto === false) {
+  if (qr && qr.situacao !== "aberto") {
+    const evento = qr.edicao ? `do Natal Lumen ${qr.edicao}` : "do evento";
     return (
       <div className="checkin">
         <section className="checkin__aviso">
           <img src={MASCOTE} alt="" className="checkin__mascote" />
-          <p>O credenciamento do evento foi encerrado. Obrigado por ter vindo!</p>
+          <p>
+            {qr.situacao === "encerrado"
+              ? `O credenciamento ${evento} foi encerrado. Obrigado por ter vindo!`
+              : qr.abre_em
+                ? `O credenciamento ${evento} abre no dia ${qr.abre_em}. Te esperamos!`
+                : `O credenciamento ${evento} abre no dia do evento. Te esperamos!`}
+          </p>
         </section>
       </div>
     );
   }
 
-  if (aberto === null && !feito) {
+  if (qr === null && !feito) {
     return <div className="checkin" />;
   }
 

@@ -274,6 +274,17 @@ const QRS = [
   },
 ];
 
+/** O credenciamento abre sozinho nos dias do evento da edicao. */
+function situacaoDoCredenciamento({ situacao, dias_evento: dias }) {
+  if (!dias?.length) {
+    return "Cadastre os dias do evento desta edição: o QR da entrada só abre neles.";
+  }
+  const lista = dias.length === 1 ? dias[0] : `${dias.slice(0, -1).join(", ")} e ${dias.at(-1)}`;
+  if (situacao === "aberto") return `O QR da entrada está aberto hoje (dias do evento: ${lista}).`;
+  if (situacao === "encerrado") return `O QR da entrada já fechou: o evento foi em ${lista}.`;
+  return `O QR da entrada abre sozinho em ${lista}, e fecha depois.`;
+}
+
 /** A janela dos dois QR Codes e do link da galeria. */
 function PrepararQrCodes({ edicaoId, dados, aoFechar, aoSalvar }) {
   const notificar = useNotificar();
@@ -308,8 +319,8 @@ function PrepararQrCodes({ edicaoId, dados, aoFechar, aoSalvar }) {
   return (
     <Modal titulo="QR Codes e fotos" aoFechar={aoFechar}>
       <p className="credenciamento__explica">
-        Dois QR Codes, cada um valendo para os dois dias desta edição. No ano que vem o sistema gera
-        outros.
+        Os QR Codes de <strong>{dados.edicao}</strong>. Cada edição tem os seus: o de uma não abre
+        a outra. {situacaoDoCredenciamento(dados)}
       </p>
       {QRS.map((q) => (
         <section key={q.qual} className="credenciamento__bloco">

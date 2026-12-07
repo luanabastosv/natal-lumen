@@ -11,14 +11,15 @@
   4. um QR Code por edicao (os dois dias): o de 2027 nao abre 2026;
   5. o convite antes das fotos: o "faltam" do painel (sem desistentes, so o
      pago, festa so quando aberta) e o link do WhatsApp da coordenacao;
-  6. fora do evento o credenciamento fecha: a pagina avisa e o envio da 410,
-     e a pagina das fotos continua.
+  6. cada edicao abre o credenciamento so nos dias do SEU evento: antes avisa
+     quando abre (409), depois diz encerrado (410); as fotos abrem sempre.
 
 Rodar com:  python -m tests.test_visitantes
 """
 
 import re
 from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select
@@ -30,6 +31,7 @@ from app.models import (
     Apadrinhamento,
     Cidade,
     Crianca,
+    DiaEvento,
     Edicao,
     Instituicao,
     LogAtividade,
@@ -106,10 +108,10 @@ def entrar(cliente: TestClient, email: str):
 
 
 def main() -> None:
-    # O credenciamento fica fechado fora do evento; aqui ele abre, e o fechado
-    # e testado no fim.
-    aberto_antes = config.credenciamento_aberto
-    config.credenciamento_aberto = True
+    # O credenciamento so abre nos dias do evento da edicao; aqui ele abre em
+    # qualquer dia (como no .env de quem testa), e os dias sao testados no fim.
+    sempre_aberto_antes = config.checkin_sempre_aberto
+    config.checkin_sempre_aberto = True
     db = SessionLocal()
     log_inicial = db.scalar(select(func.max(LogAtividade.id))) or 0
     limpar(db)
@@ -380,24 +382,55 @@ def main() -> None:
         r = c27.get("/visitantes", params={"edicao_id": outra.id})
         verifica("a planilha de 2027 nao mostra os de 2026", len(r.json()["visitantes"]) == 1)
 
-        print("\nCredenciamento fechado (fora do evento)")
+        print("\nCada edicao abre o seu credenciamento so nos dias do SEU evento")
+        config.checkin_sempre_aberto = False
+        hoje_evento = datetime.now(ZoneInfo("America/Fortaleza")).date()
+        # 2026 ja passou (ontem e anteontem); 2027 e hoje.
+        db.add_all([
+            DiaEvento(edicao_id=edicao.id, data=hoje_evento - timedelta(days=2)),
+            DiaEvento(edicao_id=edicao.id, data=hoje_evento - timedelta(days=1)),
+            DiaEvento(edicao_id=outra.id, data=hoje_evento),
+        ])
+        db.commit()
         r = anon.get(f"/visitantes/publico/{cod}")
-        verifica("aberto, a pagina diz que esta aberto", r.json().get("aberto") is True, r.text[:200])
-        config.credenciamento_aberto = False
-        r = anon.get(f"/visitantes/publico/{cod}")
-        verifica("fechado, a pagina ainda abre e diz que fechou",
-                 r.status_code == 200 and r.json().get("aberto") is False, r.text[:200])
+        verifica("a que ja passou diz encerrado",
+                 r.status_code == 200 and r.json().get("situacao") == "encerrado", r.text[:200])
+        r = anon.get(f"/visitantes/publico/{c27_cod}")
+        verifica("a de hoje diz aberto, com o nome dela",
+                 r.json().get("situacao") == "aberto" and r.json().get("edicao") == outra.nome,
+                 r.text[:200])
         antes = db.scalar(select(func.count()).where(Visitante.edicao_id == edicao.id))
         r = checkin(anon, cod, "Depois Do Evento", "85955554444")
         depois = db.scalar(select(func.count()).where(Visitante.edicao_id == edicao.id))
-        verifica("e o envio e recusado (410), sem gravar nada",
+        verifica("o QR da que passou recusa o envio (410), sem gravar nada",
                  r.status_code == 410 and antes == depois, f"{r.status_code} {antes} {depois}")
+        r = checkin(anon, c27_cod, "Maria Do Dia", "85955554444")
+        verifica("o QR da de hoje grava, na edicao dela",
+                 r.status_code == 200 and r.json().get("edicao") == outra.nome, r.text[:200])
+        r = c27.get("/visitantes", params={"edicao_id": outra.id})
+        verifica("a tela diz a edicao, a situacao e os dias",
+                 r.json().get("edicao") == outra.nome and r.json().get("situacao") == "aberto"
+                 and r.json().get("dias_evento") == [hoje_evento.strftime("%d/%m")], r.text[:300])
+
+        # 2027 passa para amanha: antes do evento, com a data em que abre.
+        dia27 = db.scalar(select(DiaEvento).where(DiaEvento.edicao_id == outra.id))
+        dia27.data = hoje_evento + timedelta(days=1)
+        db.commit()
+        r = anon.get(f"/visitantes/publico/{c27_cod}")
+        verifica("antes do dia: diz quando abre",
+                 r.json().get("situacao") == "antes"
+                 and r.json().get("abre_em") == dia27.data.strftime("%d/%m"), r.text[:200])
+        r = checkin(anon, c27_cod, "Cedo Demais", "85944443333")
+        verifica("e nao grava (409)", r.status_code == 409, str(r.status_code))
         r = anon.get(f"/visitantes/publico/{cod}/fotos")
-        verifica("a pagina das fotos continua abrindo", r.status_code == 200, str(r.status_code))
-        r = anon.get("/visitantes/publico/nao-existe")
-        verifica("codigo que nao existe continua 404", r.status_code == 404, str(r.status_code))
+        verifica("a pagina das fotos abre em qualquer dia", r.status_code == 200, str(r.status_code))
+
+        r = cc.get("/visitantes/qrcode", params={"edicao_id": edicao.id, "qual": "credenciamento"})
+        verifica("o arquivo do QR leva o nome da edicao, nao so o ano",
+                 "QR_CREDENCIAMENTO_ZZ_VIS_NATAL_LUMEN_2026.png" in r.headers.get("content-disposition", ""),
+                 r.headers.get("content-disposition", ""))
     finally:
-        config.credenciamento_aberto = aberto_antes
+        config.checkin_sempre_aberto = sempre_aberto_antes
         limpar(db, log_inicial)
         db.close()
 

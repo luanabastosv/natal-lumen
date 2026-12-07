@@ -23,6 +23,7 @@ Sao duas partes:
 import io
 import re
 import secrets
+import unicodedata
 from datetime import UTC, date, datetime
 from typing import Annotated
 from urllib.parse import quote
@@ -60,8 +61,11 @@ ALFABETO_CODIGO = "abcdefghjkmnpqrstuvwxyz23456789"
 # ------------------------------------------------------------------ esquemas
 class EdicaoPublica(BaseModel):
     edicao: str
-    # False fora do evento: a pagina mostra o aviso de encerrado, sem o formulario.
-    aberto: bool
+    # "aberto" so nos dias do evento DESTA edicao. Fora deles a pagina mostra
+    # um aviso, sem o formulario: "antes" (com a data em que abre) ou
+    # "encerrado".
+    situacao: str
+    abre_em: str | None  # "20/12", quando situacao = "antes"
 
 
 class Credenciamento(BaseModel):
@@ -166,7 +170,11 @@ class VisitanteOut(BaseModel):
 
 
 class Visitantes(BaseModel):
+    edicao: str
     codigo_fotos: str
+    # Mesma regra da pagina publica: aberto so nos dias do evento da edicao.
+    situacao: str
+    dias_evento: list[str]  # "05/12", os dias em que o credenciamento abre
     endereco_credenciamento: str
     endereco_fotos: str
     link_fotos: str | None
@@ -257,6 +265,33 @@ def _edicao_do_painel(db: Session, ctx, edicao_id: int) -> Edicao:
     return edicao
 
 
+def _dias_evento(db: Session, edicao_id: int) -> list[date]:
+    return sorted(
+        db.scalars(select(DiaEvento.data).where(DiaEvento.edicao_id == edicao_id)).all()
+    )
+
+
+def _situacao(db: Session, edicao: Edicao) -> tuple[str, date | None]:
+    """O credenciamento de cada edicao abre sozinho nos dias do evento DELA
+    (no fuso do evento) e fecha fora deles. Cada edicao tem o seu QR Code: o
+    de uma nao abre a outra, e abrir uma nao reabre a que ja acabou.
+
+    Devolve ("aberto" | "antes" | "encerrado", o proximo dia quando "antes").
+    Edicao sem dias cadastrados fica em "antes", sem data: nao abre.
+    `checkin_sempre_aberto` (so fora da producao) abre para testar.
+    """
+    if config.checkin_liberado:
+        return "aberto", None
+    hoje = datetime.now(FUSO).date()
+    dias = _dias_evento(db, edicao.id)
+    if hoje in dias:
+        return "aberto", None
+    proximos = [d for d in dias if d > hoje]
+    if proximos or not dias:
+        return "antes", (proximos[0] if proximos else None)
+    return "encerrado", None
+
+
 def _faltam_apadrinhar(db: Session, edicao: Edicao) -> int:
     """O "faltam" do painel para a edicao inteira: as cestas que faltam,
     mais as festas que faltam quando a festa ja esta aberta.
@@ -324,8 +359,12 @@ def edicao_publica(codigo: str, db: BD):
 
     Nao diz quantas pessoas ja fizeram o check-in, nem o link das fotos.
     """
+    edicao = _edicao_por_codigo(db, codigo)
+    situacao, abre_em = _situacao(db, edicao)
     return EdicaoPublica(
-        edicao=_edicao_por_codigo(db, codigo).nome, aberto=config.credenciamento_aberto
+        edicao=edicao.nome,
+        situacao=situacao,
+        abre_em=abre_em.strftime("%d/%m") if abre_em else None,
     )
 
 
@@ -346,8 +385,11 @@ def credenciar(codigo: str, dados: Credenciamento, db: BD):
     estavam, e o caso vai para o log.
     """
     edicao = _edicao_por_codigo(db, codigo)
-    if not config.credenciamento_aberto:
+    situacao, _ = _situacao(db, edicao)
+    if situacao == "encerrado":
         raise HTTPException(status.HTTP_410_GONE, "O credenciamento deste evento foi encerrado.")
+    if situacao != "aberto":
+        raise HTTPException(status.HTTP_409_CONFLICT, "O credenciamento abre no dia do evento.")
     agora = datetime.now(UTC)
     campos = {
         "nome": dados.nome,
@@ -434,7 +476,10 @@ def listar(edicao_id: int, db: BD, ctx: Contexto):
     por_dia = _dias_por_visitante(db, edicao_id)
 
     return Visitantes(
+        edicao=edicao.nome,
         codigo_fotos=edicao.codigo_fotos,
+        situacao=_situacao(db, edicao)[0],
+        dias_evento=[d.strftime("%d/%m") for d in _dias_evento(db, edicao_id)],
         endereco_credenciamento=_endereco_qr(edicao.codigo_fotos, "credenciamento"),
         endereco_fotos=_endereco_qr(edicao.codigo_fotos, "fotos"),
         link_fotos=edicao.link_fotos,
@@ -501,7 +546,11 @@ def baixar_qrcode(
     else:
         qr.make_image(fill_color="#153377", back_color="white").save(buffer)
         tipo = "image/png"
-    nome = f"QR_{qual.upper()}_NATAL_LUMEN_{edicao.ano}.{formato}"
+    # O nome da edicao no arquivo, nao so o ano: Fortaleza e Adolescentes sao
+    # de 2026, e os dois arquivos nao podem se confundir na grafica.
+    sem_acento = unicodedata.normalize("NFKD", edicao.nome).encode("ascii", "ignore").decode()
+    nome_edicao = re.sub(r"[^A-Z0-9]+", "_", sem_acento.upper()).strip("_")
+    nome = f"QR_{qual.upper()}_{nome_edicao}.{formato}"
     return Response(
         content=buffer.getvalue(),
         media_type=tipo,
