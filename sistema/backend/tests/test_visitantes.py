@@ -15,6 +15,7 @@
 Rodar com:  python -m tests.test_visitantes
 """
 
+import re
 from datetime import UTC, date, datetime, timedelta
 
 from fastapi.testclient import TestClient
@@ -146,6 +147,8 @@ def main() -> None:
         verifica("a coordenacao abre a tela", r.status_code == 200, f"{r.status_code} {r.text[:200]}")
         cod = r.json().get("codigo_fotos", "") if r.status_code == 200 else ""
         verifica("um codigo so para a edicao, pelo ano", cod.startswith("nl26"), cod)
+        verifica("com um pedaco sorteado: o codigo nao se adivinha pelo ano",
+                 re.fullmatch(r"nl26-[a-hj-km-np-z2-9]{6}", cod) is not None, cod)
         verifica("o QR das fotos leva a /acesso/f/",
                  r.json().get("endereco_fotos", "").endswith(f"/acesso/f/{cod}"), r.text[:200])
         verifica("o QR da entrada leva a /acesso/c/",
@@ -199,6 +202,30 @@ def main() -> None:
             select(VisitanteDia).where(VisitanteDia.visitante_id == v.id)))
         verifica("voltar no outro dia soma o dia, sem apagar o anterior",
                  len(datas) == 2 and datas[0] == ontem, str(datas))
+
+        # A pagina e publica: quem souber o WhatsApp de alguem nao pode trocar
+        # os dados da pessoa (achado da auditoria de 07/12/2026).
+        r = checkin(anon, cod, "Outra Pessoa", "85988887777", membro=True, nascimento="2001-02-03")
+        db.expire_all()
+        v = db.get(Visitante, v.id)
+        verifica("WhatsApp de outra pessoa com outra data de nascimento: a tela responde",
+                 r.status_code == 200, r.text[:200])
+        verifica("mas o nome, o nascimento e o 'membro' gravados nao mudam",
+                 v.nome == "Luana B." and v.nascimento == date(1990, 5, 17) and v.voluntario is False,
+                 f"{v.nome} {v.nascimento} {v.voluntario}")
+        verifica("e a resposta repete o digitado, sem revelar o nome do dono do numero",
+                 r.json().get("nome") == "Outra Pessoa" and "Luana" not in r.text, r.text)
+        verifica("o caso fica no log", db.scalar(select(func.count()).where(
+            LogAtividade.acao == "credenciamento_divergente", LogAtividade.registro_id == v.id)) == 1)
+        verifica("e nao soma dia a mais", db.scalar(select(func.count()).where(
+            VisitanteDia.visitante_id == v.id)) == 2)
+
+        v.nascimento = None; db.commit()
+        checkin(anon, cod, "Luana B.", "85988887777", nascimento="1990-05-17")
+        db.expire_all()
+        v = db.get(Visitante, v.id)
+        verifica("cadastro antigo, sem nascimento: a pessoa completa os dados",
+                 v.nascimento == date(1990, 5, 17), f"{v.nome} {v.nascimento}")
 
         for desc, args in [
             ("WhatsApp sem DDD", {"whatsapp": "98888777"}),

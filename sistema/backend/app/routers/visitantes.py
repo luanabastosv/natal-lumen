@@ -22,6 +22,7 @@ Sao duas partes:
 
 import io
 import re
+import secrets
 from datetime import UTC, date, datetime
 from typing import Annotated
 from urllib.parse import quote
@@ -52,6 +53,8 @@ router = APIRouter(prefix="/visitantes", tags=["visitantes"])
 BD = Annotated[Session, Depends(get_db)]
 
 FUSO = ZoneInfo("America/Fortaleza")
+
+ALFABETO_CODIGO = "abcdefghjkmnpqrstuvwxyz23456789"
 
 
 # ------------------------------------------------------------------ esquemas
@@ -216,17 +219,19 @@ def _celular_formatado(d: str) -> str:
 def _garantir_codigo(db: Session, edicao: Edicao) -> str:
     """O codigo do QR Code da edicao, criado na primeira vez que e pedido.
 
-    "nl26": Natal Lumen e o ano. Se outra edicao do mesmo ano ja tem o mesmo,
-    ganha um numero ("nl26-2"). Depois de criado nao muda nunca: ja pode estar
-    impresso numa pulseira.
+    "nl27-k4x9q2": Natal Lumen, o ano e um pedaco sorteado. O sorteio e porque
+    a pagina e publica: o codigo antigo ("nl26") se adivinhava pelo ano, e
+    abria o credenciamento a quem nunca viu o QR. Os codigos ja criados nao
+    mudam — depois de criado, o codigo pode estar impresso numa pulseira.
     """
     if edicao.codigo_fotos:
         return edicao.codigo_fotos
     base = f"nl{edicao.ano % 100:02d}"
-    codigo, n = base, 1
-    while db.scalar(select(Edicao.id).where(Edicao.codigo_fotos == codigo)):
-        n += 1
-        codigo = f"{base}-{n}"
+    while True:
+        # Sem 0/o, 1/l/i: o codigo pode ser digitado de um papel.
+        codigo = f"{base}-" + "".join(secrets.choice(ALFABETO_CODIGO) for _ in range(6))
+        if not db.scalar(select(Edicao.id).where(Edicao.codigo_fotos == codigo)):
+            break
     edicao.codigo_fotos = codigo
     return codigo
 
@@ -324,10 +329,17 @@ def edicao_publica(codigo: str, db: BD):
 def credenciar(codigo: str, dados: Credenciamento, db: BD):
     """O check-in pelo QR Code da entrada. Sem sessao.
 
-    O mesmo WhatsApp na mesma edicao atualiza a linha, sem duplicar: e a mesma
-    pessoa voltando no outro dia, ou corrigindo um dado. O dia de hoje (no
-    fuso do evento) entra em `visitante_dias`: voltar no domingo soma o
-    domingo, sem apagar o sabado; ler de novo no mesmo dia nao soma nada.
+    O mesmo WhatsApp na mesma edicao nao duplica: e a mesma pessoa voltando
+    no outro dia, ou corrigindo um dado. O dia de hoje (no fuso do evento)
+    entra em `visitante_dias`: voltar no domingo soma o domingo, sem apagar o
+    sabado; ler de novo no mesmo dia nao soma nada.
+
+    Corrigir nome e "membro" so vale com a MESMA data de nascimento ja
+    gravada. A pagina e publica e o codigo esta impresso no QR: sem esta
+    conferencia, qualquer um que soubesse o WhatsApp de alguem trocava o nome
+    e o nascimento da pessoa (achado da auditoria de 07/12/2026). Com data
+    diferente, a presenca do dia ainda conta, mas os dados gravados ficam como
+    estavam, e o caso vai para o log.
     """
     edicao = _edicao_por_codigo(db, codigo)
     agora = datetime.now(UTC)
@@ -341,15 +353,37 @@ def credenciar(codigo: str, dados: Credenciamento, db: BD):
     visitante_id = db.scalar(
         insert(Visitante)
         .values(edicao_id=edicao.id, celular=dados.whatsapp, **campos)
-        .on_conflict_do_update(constraint="uq_visitantes_edicao_celular", set_=campos)
+        .on_conflict_do_nothing(constraint="uq_visitantes_edicao_celular")
         .returning(Visitante.id)
     )
+    if visitante_id is None:
+        # Ja existe: e a volta, ou uma correcao — ou alguem com o numero dos
+        # outros. A data de nascimento e o que separa os casos.
+        visitante = db.scalar(
+            select(Visitante)
+            .where(Visitante.edicao_id == edicao.id, Visitante.celular == dados.whatsapp)
+            .with_for_update()
+        )
+        visitante_id = visitante.id
+        # Linha sem nascimento (de antes do campo) nao tem com o que comparar:
+        # a pessoa completa o cadastro.
+        if visitante.nascimento in (None, dados.nascimento):
+            for campo, valor in campos.items():
+                setattr(visitante, campo, valor)
+        else:
+            visitante.checkin_em = agora
+            registrar(
+                db, "credenciamento_divergente", tabela="visitantes",
+                registro_id=visitante.id, detalhes={"edicao_id": edicao.id},
+            )
     db.execute(
         insert(VisitanteDia)
         .values(visitante_id=visitante_id, data=agora.astimezone(FUSO).date(), checkin_em=agora)
         .on_conflict_do_nothing(constraint="uq_visitante_dias")
     )
     db.commit()
+    # A resposta repete o que foi DIGITADO, nunca o que esta gravado: senao a
+    # pagina publica diria o nome do dono de qualquer WhatsApp.
     return CheckinFeito(
         nome=dados.nome,
         voluntario=dados.membro,
