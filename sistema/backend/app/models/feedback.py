@@ -34,3 +34,19 @@ class FeedbackEvento(Base):
     gostou: Mapped[str | None] = mapped_column(Text)
     melhorar: Mapped[str | None] = mapped_column(Text)
     criado_em: Mapped[CriadoEm]
+
+
+class FeedbackLido(Base):
+    """Quem da coordenacao ja abriu cada resposta. O que falta abrir vira o
+    numerozinho ao lado de "Feedback da equipe" no menu. Um por leitor: a
+    coordenacao geral e a administracao leem cada uma no seu tempo."""
+
+    __tablename__ = "feedbacks_lidos"
+
+    feedback_id: Mapped[int] = mapped_column(
+        ForeignKey("feedbacks_evento.id", ondelete="CASCADE"), primary_key=True
+    )
+    usuario_id: Mapped[int] = mapped_column(
+        ForeignKey("usuarios.id", ondelete="CASCADE"), primary_key=True
+    )
+    lido_em: Mapped[CriadoEm]

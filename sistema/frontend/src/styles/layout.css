@@ -159,6 +159,26 @@
   font-size: 13px;
 }
 
+/* Quantos feedbacks ainda nao foram abertos. Branco sobre o navy da lateral:
+   destaca sem amarelo, e o numero vai no azul do sistema. */
+.menu__item {
+  position: relative;
+}
+
+.menu__novos {
+  margin-left: auto;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  color: var(--color-primary);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 20px;
+  text-align: center;
+}
+
 .menu__item:focus-visible {
   outline: 2px solid var(--focus-ring-dark);
   outline-offset: -2px;
@@ -422,6 +442,18 @@
   .layout--recolhida .menu__item {
     justify-content: center;
     padding: 12px 0;
+  }
+
+  /* Recolhida nao ha rotulo: o numero vira um selinho no canto do icone. */
+  .layout--recolhida .menu__novos {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    font-size: 10px;
+    line-height: 16px;
   }
 
   .layout--recolhida .menu__seta {

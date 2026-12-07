@@ -12,11 +12,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Edicao, FeedbackEvento, Perfil, Usuario, UsuarioEdicao
+from app.models import Edicao, FeedbackEvento, FeedbackLido, Perfil, Usuario, UsuarioEdicao
 from app.seeds.perfis_permissoes import PERFIS_DEPOIS_DO_EVENTO
 from app.seguranca.contexto import ContextoAcesso
 from app.seguranca.dependencias import Contexto
@@ -58,6 +59,16 @@ class FeedbackOut(BaseModel):
     gostou: str | None
     melhorar: str | None
     criado_em: str
+    # Se QUEM ESTA LENDO ja abriu esta resposta.
+    lido: bool
+
+
+class NaoLidos(BaseModel):
+    nao_lidos: int
+
+
+class MarcarLidos(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=500)
 
 
 class Feedbacks(BaseModel):
@@ -123,14 +134,62 @@ def responder(edicao_id: int, dados: FeedbackIn, db: BD, ctx: Contexto):
     return MeuFeedback(pedir=False, respondido=True)
 
 
+def _so_quem_le(ctx: ContextoAcesso, edicao_id: int) -> None:
+    if not ctx.e_coordenacao_geral(edicao_id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "O feedback e lido pela coordenacao geral.")
+
+
+def _lido_por(usuario_id: int):
+    """Condicao: a resposta ja foi aberta por este leitor."""
+    return (
+        select(FeedbackLido.feedback_id)
+        .where(
+            FeedbackLido.feedback_id == FeedbackEvento.id,
+            FeedbackLido.usuario_id == usuario_id,
+        )
+        .exists()
+    )
+
+
+@router.get("/{edicao_id}/nao-lidos", response_model=NaoLidos)
+def nao_lidos(edicao_id: int, db: BD, ctx: Contexto):
+    """O numero ao lado do item no menu: respostas que este leitor nao abriu."""
+    _so_quem_le(ctx, edicao_id)
+    qtd = db.scalar(
+        select(func.count())
+        .select_from(FeedbackEvento)
+        .where(FeedbackEvento.edicao_id == edicao_id, ~_lido_por(ctx.usuario.id))
+    ) or 0
+    return NaoLidos(nao_lidos=qtd)
+
+
+@router.post("/{edicao_id}/lidos", response_model=NaoLidos)
+def marcar_lidos(edicao_id: int, dados: MarcarLidos, db: BD, ctx: Contexto):
+    """Marca como lidas as respostas que o leitor abriu. So as desta edicao:
+    um id de outra edicao e ignorado."""
+    _so_quem_le(ctx, edicao_id)
+    ids = db.scalars(
+        select(FeedbackEvento.id).where(
+            FeedbackEvento.edicao_id == edicao_id, FeedbackEvento.id.in_(dados.ids)
+        )
+    ).all()
+    if ids:
+        db.execute(
+            insert(FeedbackLido)
+            .values([{"feedback_id": i, "usuario_id": ctx.usuario.id} for i in ids])
+            .on_conflict_do_nothing()
+        )
+        db.commit()
+    return nao_lidos(edicao_id, db, ctx)
+
+
 @router.get("/{edicao_id}", response_model=Feedbacks)
 def listar(edicao_id: int, db: BD, ctx: Contexto):
     """As respostas da edicao: so a coordenacao geral e a administracao geral."""
-    if not ctx.e_coordenacao_geral(edicao_id):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "O feedback e lido pela coordenacao geral.")
+    _so_quem_le(ctx, edicao_id)
     _edicao(db, edicao_id)
     linhas = db.execute(
-        select(FeedbackEvento, Usuario.nome)
+        select(FeedbackEvento, Usuario.nome, _lido_por(ctx.usuario.id))
         .join(Usuario, Usuario.id == FeedbackEvento.usuario_id)
         .where(FeedbackEvento.edicao_id == edicao_id)
         .order_by(FeedbackEvento.criado_em.desc(), FeedbackEvento.id.desc())
@@ -156,8 +215,9 @@ def listar(edicao_id: int, db: BD, ctx: Contexto):
                 gostou=f.gostou,
                 melhorar=f.melhorar,
                 criado_em=f.criado_em.isoformat(),
+                lido=lido,
             )
-            for f, nome in linhas
+            for f, nome, lido in linhas
         ],
         equipe=equipe,
     )

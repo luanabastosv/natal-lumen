@@ -280,6 +280,39 @@ def main() -> None:
                                           for x in j["respostas"]), r.text[:300])
         verifica("a administracao tambem le", ca.get(f"/feedback/{edicao.id}").status_code == 200)
 
+        print("\nO que a coordenacao ainda nao leu")
+        nl = lambda cli: cli.get(f"/feedback/{edicao.id}/nao-lidos")
+        verifica("duas novas para a coordenacao", nl(cc).json() == {"nao_lidos": 2}, nl(cc).text)
+        verifica("e duas para a administracao", nl(ca).json() == {"nao_lidos": 2}, nl(ca).text)
+        verifica("o comissario nao ve o contador (403)", nl(ck).status_code == 403, str(nl(ck).status_code))
+        primeira = j["respostas"][0]["id"]
+        verifica("tudo chega como nao lido", all(x["lido"] is False for x in j["respostas"]), r.text[:200])
+        r = cc.post(f"/feedback/{edicao.id}/lidos", json={"ids": [primeira, 999999]})
+        verifica("abrir uma desconta uma (e o id de fora e ignorado)",
+                 r.status_code == 200 and r.json() == {"nao_lidos": 1}, r.text)
+        r = cc.post(f"/feedback/{edicao.id}/lidos", json={"ids": [primeira]})
+        verifica("abrir de novo nao muda nada", r.json() == {"nao_lidos": 1}, r.text)
+        lidas = {x["id"]: x["lido"] for x in cc.get(f"/feedback/{edicao.id}").json()["respostas"]}
+        verifica("a lista diz qual ja foi lida", lidas[primeira] is True and list(lidas.values()).count(True) == 1, str(lidas))
+        verifica("a leitura e de cada um: a administracao ainda tem duas", nl(ca).json() == {"nao_lidos": 2}, nl(ca).text)
+        r = ck.post(f"/feedback/{edicao.id}/lidos", json={"ids": [primeira]})
+        verifica("o comissario nao marca nada (403)", r.status_code == 403, str(r.status_code))
+
+        print("\nQuem pode ficar com uma crianca depois do fim")
+        r = cc.get("/criancas/comissarios", params={"edicao_id": edicao.id})
+        nomes = {m["id"] for m in r.json()} if r.status_code == 200 else set()
+        verifica("o seletor tem a coordenacao, o online e a administracao",
+                 {coord.id, online_a.id, online_b.id, admin.id} <= nomes, r.text[:300])
+        verifica("e nao tem mais comissario", comissario.id not in nomes, r.text[:300])
+        r = ca.post("/criancas/lote", json={"criancas": [cs[5].id], "comissario_festa_id": admin.id})
+        verifica("a administracao pega a festa de uma crianca para si", r.status_code == 200, r.text[:200])
+        db.expire_all()
+        verifica("e a festa fica no nome dela", db.get(Crianca, cs[5].id).comissario_festa_id == admin.id)
+        r = cc.post("/criancas/lote", json={"criancas": [cs[5].id], "comissario_festa_id": coord.id})
+        verifica("a coordenacao tambem", r.status_code == 200, r.text[:200])
+        r = cc.post("/criancas/lote", json={"criancas": [cs[5].id], "comissario_festa_id": comissario.id})
+        verifica("mas a festa nao vai mais para um comissario (422)", r.status_code == 422, r.text[:200])
+
         print("\nUm comissario que vira apadrinhamento online")
         vk = db.scalar(select(UsuarioEdicao).where(UsuarioEdicao.usuario_id == comissario.id))
         antes = db.scalar(select(func.count()).select_from(Crianca).where(Crianca.comissario_id == comissario.id))

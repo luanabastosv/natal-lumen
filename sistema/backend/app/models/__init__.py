@@ -20,7 +20,7 @@ from app.models.apadrinhamento import (
     Padrinho,
     Pagamento,
 )
-from app.models.feedback import FeedbackEvento
+from app.models.feedback import FeedbackEvento, FeedbackLido
 from app.models.financeiro import Compra, Recebimento
 from app.models.logistica import Autorizacao, Cartao, Kit
 from app.models.oracao import AveMaria, Intercessao
@@ -60,6 +60,7 @@ __all__ = [
     "Kit",
     # feedback
     "FeedbackEvento",
+    "FeedbackLido",
     # visitantes
     "Visitante",
     "VisitanteDia",

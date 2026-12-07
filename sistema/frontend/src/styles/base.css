@@ -9733,57 +9733,178 @@ button.checkin-lista__botao:not(:disabled):active {
 }
 
 /* ---------- feedback da equipe (pages/FeedbackEquipe.jsx) ----------
-   As duas perguntas lado a lado, cada resposta uma citacao, e quem disse
-   embaixo em letra miuda: o que se le primeiro e o que foi dito. */
+   Uma lista de quem respondeu, cada linha fechada: nome, equipe e data.
+   Clicar abre as duas respostas ali mesmo, uma pessoa por vez. */
 .feedback-resumo {
-  max-width: 480px;
+  max-width: 520px;
   margin-bottom: var(--space-5);
 }
 
-.feedback-colunas {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--layout-gap);
+/* O rotulo padrao da barra tem 48px ("CESTA"); "Ja responderam" pede a
+   largura dele, numa linha so. */
+.feedback-resumo .progresso {
+  grid-template-columns: auto 1fr auto;
+}
+
+.feedback-resumo .progresso__rotulo {
+  white-space: nowrap;
+}
+
+.feedback-lista {
   margin-top: var(--space-5);
-  align-items: start;
 }
 
-.feedback-coluna__qtd {
+.feedback-lista__novos {
+  font-size: var(--size-caption);
   font-weight: var(--weight-label);
-  color: var(--text-on-light-muted);
+  color: var(--color-primary);
 }
 
-.feedback-coluna__lista {
+.feedback-lista__itens {
   list-style: none;
   margin: var(--space-3) 0 0;
   padding: 0;
 }
 
-.feedback-coluna__item {
-  padding: var(--space-4) 0;
+.feedback-linha {
   border-top: var(--stroke-hairline) solid var(--border-light);
 }
 
-.feedback-coluna__item:first-child {
+.feedback-linha:first-child {
   border-top: none;
-  padding-top: 0;
 }
 
-.feedback-coluna__texto {
-  margin: 0 0 var(--space-2);
+.feedback-linha__topo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  padding: var(--space-3);
+  background: none;
+  border: none;
+  border-radius: var(--radius-md);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Tudo na mesma familia azul, sem o creme: a linha fechada ganha o azul bem
+   claro no hover, e a aberta fica inteira nesse azul (nome em cima, respostas
+   embaixo em caixas brancas), como um bloco so. */
+.feedback-linha__topo:hover {
+  background: var(--navy-50);
+}
+
+.feedback-linha--aberta {
+  background: var(--navy-50);
+  border-radius: var(--radius-md);
+}
+
+.feedback-linha--aberta,
+.feedback-linha--aberta + .feedback-linha {
+  border-top-color: transparent;
+}
+
+.feedback-linha--aberta .feedback-linha__topo:hover {
+  background: none;
+}
+
+.feedback-linha__topo:hover .feedback-linha__ver {
+  text-decoration: underline;
+}
+
+.feedback-linha__topo:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.feedback-linha__quem {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.feedback-linha__nome {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--size-h4);
+  font-weight: 700;
   color: var(--text-on-light-primary);
-  white-space: pre-line;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.feedback-coluna__autor {
+.feedback-linha__equipe {
   font-size: var(--size-caption);
   color: var(--text-on-light-muted);
 }
 
+.feedback-linha__ver {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+  font-size: var(--size-caption);
+  font-weight: var(--weight-label);
+  color: var(--color-primary);
+}
+
+.feedback-linha__seta {
+  display: inline-flex;
+  transition: transform var(--dur) var(--ease-out);
+}
+
+.feedback-linha__seta--aberta {
+  transform: rotate(90deg);
+}
+
+/* Aberta: o que a pessoa escreveu vai em caixas de fundo azul bem claro,
+   separadas do nome e da equipe — le-se como "a resposta", e nao como mais
+   uma linha da lista. O texto e menor que o nome: o nome e o titulo. */
+.feedback-linha__corpo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.feedback-linha__trecho {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  background: var(--white);
+  border-radius: var(--radius-md);
+}
+
+.feedback-linha__pergunta {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-condensed);
+  font-size: var(--size-caption);
+  font-weight: 800;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--navy-500);
+}
+
+.feedback-linha__texto {
+  margin: 0;
+  font-size: var(--size-body-sm);
+  line-height: var(--lh-body-sm);
+  color: var(--text-on-light-secondary);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.feedback-linha__texto--vazio {
+  font-style: italic;
+  color: var(--text-on-light-muted);
+}
+
 @media (max-width: 860px) {
-  .feedback-colunas {
+  .feedback-linha__corpo {
     grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
   }
 }
 

@@ -4,9 +4,11 @@ import { ChevronDireita } from "../core/icones.jsx";
 import { useSessao } from "../../contexts/useSessao.js";
 import { menuVisivel } from "./menu.js";
 import { checkoutAberto } from "../../services/logistica.js";
+import { EVENTO_FEEDBACK_LIDO, feedbacksNaoLidos } from "../../services/feedback.js";
 
-function Destino({ item, aoNavegar, recolhida, sub = false }) {
+function Destino({ item, aoNavegar, recolhida, sub = false, novos = 0 }) {
   const rotulo = sub ? (item.rotuloMenu ?? item.rotulo) : item.rotulo;
+  const dica = novos ? `${rotulo} (${novos} ${novos === 1 ? "novo" : "novos"})` : rotulo;
   return (
     <NavLink
       to={item.para}
@@ -16,13 +18,18 @@ function Destino({ item, aoNavegar, recolhida, sub = false }) {
       }
       /* Na lateral recolhida o rotulo some, e a dica do mouse e o
          aria-label passam a dizer o nome do destino. */
-      title={recolhida ? rotulo : undefined}
-      aria-label={recolhida ? rotulo : undefined}
+      title={recolhida ? dica : undefined}
+      aria-label={recolhida || novos ? dica : undefined}
     >
       {/* No grupo aberto o subitem vai sem icone, recuado: o icone e o do
           grupo. Recolhida, cada um precisa do seu — e so o que se ve. */}
       {item.Icone && (!sub || recolhida) && <item.Icone t={18} />}
       <span className="menu__rotulo">{rotulo}</span>
+      {novos > 0 && (
+        <span className="menu__novos" aria-hidden="true">
+          {novos > 99 ? "99+" : novos}
+        </span>
+      )}
     </NavLink>
   );
 }
@@ -103,6 +110,36 @@ function useCheckoutAberto(edicaoAtiva, perguntar) {
   return aberto;
 }
 
+/** Quantos feedbacks da equipe esta pessoa ainda nao abriu: o numero ao lado
+ *  do item no menu. Confere ao entrar, a cada 2 minutos (as respostas chegam
+ *  aos poucos, conforme a equipe entra no sistema) e na hora em que a tela de
+ *  feedback marca algum como lido. */
+function useFeedbacksNovos(edicaoAtiva, perguntar) {
+  const [novos, definirNovos] = useState(0);
+  useEffect(() => {
+    if (!perguntar || !edicaoAtiva) return undefined;
+    let vivo = true;
+    function conferir() {
+      feedbacksNaoLidos(edicaoAtiva)
+        .then((r) => vivo && definirNovos(r.nao_lidos))
+        .catch(() => {});
+    }
+    function aoLer(e) {
+      if (typeof e.detail === "number") definirNovos(e.detail);
+      else conferir();
+    }
+    conferir();
+    const relogio = setInterval(conferir, 2 * 60 * 1000);
+    window.addEventListener(EVENTO_FEEDBACK_LIDO, aoLer);
+    return () => {
+      vivo = false;
+      clearInterval(relogio);
+      window.removeEventListener(EVENTO_FEEDBACK_LIDO, aoLer);
+    };
+  }, [edicaoAtiva, perguntar]);
+  return perguntar && edicaoAtiva ? novos : 0;
+}
+
 export default function MenuLateral({ aoNavegar, recolhida = false }) {
   const { pode, usuario, vinculoAtivo, edicaoAtiva, eventoFinalizado } = useSessao();
   const checkout = useCheckoutAberto(
@@ -115,6 +152,10 @@ export default function MenuLateral({ aoNavegar, recolhida = false }) {
     checkoutAberto: checkout,
     eventoFinalizado,
   });
+  const novosFeedbacks = useFeedbacksNovos(
+    edicaoAtiva,
+    entradas.some((e) => e.para === "/feedback"),
+  );
 
   return (
     <nav className="menu" aria-label="Menu principal">
@@ -122,7 +163,13 @@ export default function MenuLateral({ aoNavegar, recolhida = false }) {
         e.grupo ? (
           <Grupo key={e.grupo} grupo={e} aoNavegar={aoNavegar} recolhida={recolhida} />
         ) : (
-          <Destino key={e.para} item={e} aoNavegar={aoNavegar} recolhida={recolhida} />
+          <Destino
+            key={e.para}
+            item={e}
+            aoNavegar={aoNavegar}
+            recolhida={recolhida}
+            novos={e.para === "/feedback" ? novosFeedbacks : 0}
+          />
         ),
       )}
     </nav>
