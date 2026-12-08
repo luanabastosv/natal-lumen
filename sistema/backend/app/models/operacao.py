@@ -17,7 +17,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
-from app.models.tipos import Dinheiro, MomentoOpcional, Sexo, valores
+from app.models.tipos import CriadoEm, Dinheiro, MomentoOpcional, Sexo, valores
 
 
 class Cidade(Base):
@@ -171,6 +171,30 @@ class Grupo(Base):
     nome_normalizado: Mapped[str] = mapped_column(String(120), nullable=False)
 
     cidade: Mapped[Cidade] = relationship()
+
+
+class EdicaoInstituicao(Base):
+    """Esta instituicao participa desta edicao.
+
+    O cadastro da instituicao e da cidade e atravessa os anos (e as edicoes da
+    mesma cidade, como o Natal Lumen e o dos adolescentes). Esta tabela diz em
+    quais edicoes ela entra, para a lista de cada edicao mostrar so as dela, e
+    a de outra edicao aparecer como sugestao na hora de cadastrar.
+
+    Tambem conta como participando a instituicao que ja tem crianca ou dia
+    marcado na edicao, mesmo sem linha aqui (ver servicos/participacao.py):
+    assim nada que ja tem dado some da lista.
+    """
+
+    __tablename__ = "edicao_instituicoes"
+
+    edicao_id: Mapped[int] = mapped_column(
+        ForeignKey("edicoes.id", ondelete="CASCADE"), primary_key=True
+    )
+    instituicao_id: Mapped[int] = mapped_column(
+        ForeignKey("instituicoes.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    criado_em: Mapped[CriadoEm]
 
 
 class InstituicaoDia(Base):

@@ -30,7 +30,7 @@ from app.schemas.cadastros import (
 )
 from app.seguranca.contexto import ContextoAcesso
 from app.seguranca.dependencias import Contexto, exige_permissao
-from app.servicos import codigos, exclusao
+from app.servicos import codigos, exclusao, participacao
 from app.servicos.log import registrar, valores
 
 router = APIRouter(prefix="/instituicoes", tags=["cadastros"])
@@ -61,6 +61,7 @@ def _saida(inst: Instituicao, extra: dict | None = None) -> InstituicaoOut:
         monitor_responsavel=extra.get("monitor_responsavel"),
         monitor_responsavel_whatsapp=extra.get("monitor_responsavel_whatsapp"),
         codigos_atualizados=extra.get("codigos_atualizados", 0),
+        na_edicao=extra.get("na_edicao", False),
     )
 
 
@@ -97,6 +98,7 @@ def listar(
     ctx: Contexto,
     cidade_id: int | None = None,
     edicao_id: int | None = None,
+    fora_da_edicao: bool = False,
 ):
     """Lista as instituicoes das cidades que o usuario alcanca.
 
@@ -127,13 +129,21 @@ def listar(
         if edicao is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Edicao nao encontrada.")
         consulta = consulta.where(Instituicao.cidade_id == edicao.cidade_id)
+        # So as desta edicao; ou, com `fora_da_edicao`, as da cidade que ainda
+        # nao entraram nela (as sugestoes de "Nova instituicao").
+        ids = participacao.ids_na_edicao(edicao_id)
+        consulta = consulta.where(
+            Instituicao.id.not_in(ids) if fora_da_edicao else Instituicao.id.in_(ids)
+        )
 
     instituicoes = db.scalars(consulta).all()
 
     # Com uma edicao escolhida, a listagem traz o dia marcado e quantas
     # criancas ha nela — e o que a tela de cadastro precisa mostrar.
     extras: dict[int, dict] = {}
-    if edicao_id is not None:
+    if edicao_id is not None and not fora_da_edicao:
+        for i in instituicoes:
+            extras.setdefault(i.id, {})["na_edicao"] = True
         for inst_id, dia_id, data, descricao, onibus in db.execute(
             select(
                 InstituicaoDia.instituicao_id,
@@ -189,8 +199,19 @@ def criar(dados: InstituicaoIn, db: BD, ctx: Cadastros):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Cidade nao encontrada.")
 
     _conferir_cidade(db, ctx, dados.cidade_id)
+    if dados.edicao_id is not None:
+        edicao = db.get(Edicao, dados.edicao_id)
+        if (
+            edicao is None
+            or edicao.cidade_id != dados.cidade_id
+            or not ctx.alcanca_edicao(dados.edicao_id, "gerenciar_cadastros")
+        ):
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "A edicao nao e desta cidade, ou voce nao gerencia os cadastros dela.",
+            )
 
-    inst = Instituicao(**dados.model_dump())
+    inst = Instituicao(**dados.model_dump(exclude={"edicao_id"}))
     inst.nome = inst.nome.strip()
 
     if inst.sigla:
@@ -217,6 +238,9 @@ def criar(dados: InstituicaoIn, db: BD, ctx: Cadastros):
             status.HTTP_409_CONFLICT,
             "Esta cidade ja tem uma instituicao com este nome ou com esta sigla.",
         )
+
+    if dados.edicao_id is not None:
+        participacao.adicionar(db, dados.edicao_id, inst.id)
 
     registrar(
         db, "instituicao_criada", usuario_id=ctx.usuario.id,
@@ -379,16 +403,14 @@ def apagar(
     ctx: Cadastros,
     confirmar: Annotated[bool, Query()] = False,
 ):
-    """Apaga a instituicao e as criancas dela, de todos os anos. So a
-    coordenacao geral e a administracao (ver `_SO_DA_GERAL`).
+    """Apaga uma instituicao VAZIA. So a coordenacao geral e a administracao
+    (ver `_SO_DA_GERAL`).
 
-    Desativar (`ativo=false`) continua sendo o caminho normal para uma
-    instituicao que so nao participa este ano — isso guarda o historico. Apagar
-    e para a que nunca deveria ter entrado: some com a lista inteira dela.
-
-    `confirmar` existe para a exclusao nunca acontecer por engano fora da tela:
-    com dados pendurados, o pedido sem confirmacao volta 409 com a conta de
-    quantos sao.
+    Desde 07/12/2026, instituicao com qualquer dado ligado (criancas de
+    qualquer edicao) nao e apagada, nem confirmando: o cadastro atravessa os
+    anos, e apagar em 2027 levaria a lista de 2026 junto. O caminho e
+    desativar (`ativo=false`). Apagar sobra para a que entrou por engano e
+    nunca recebeu nada. `confirmar` ficou na assinatura so por compatibilidade.
     """
     if not ctx.coordenacao_geral:
         raise HTTPException(
@@ -402,11 +424,13 @@ def apagar(
     resumo = exclusao.resumir(
         db, instituicao_id, nome, exclusao.alcance_da_instituicao(instituicao_id)
     )
-    if resumo.total and not confirmar:
+    # A conta inclui a propria instituicao; o que barra e o resto.
+    ligados = sum(i.quantidade for i in resumo.itens if i.chave != "instituicoes")
+    if ligados:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            f"{nome} tem {resumo.total} registro(s) ligados a ela. "
-            "Confirme a exclusao para apagar tudo junto.",
+            f"{nome} tem {ligados} registro(s) ligados a ela, deste ano ou de "
+            "anos anteriores. Para nao perder o historico, ela nao e apagada: desative.",
         )
 
     orfaos = exclusao.apagar_instituicao(db, instituicao_id)

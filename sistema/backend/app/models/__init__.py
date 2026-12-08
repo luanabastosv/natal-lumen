@@ -32,6 +32,7 @@ from app.models.operacao import (
     Grupo,
     Instituicao,
     InstituicaoDia,
+    EdicaoInstituicao,
     Programacao,
 )
 from app.models.visitantes import Visitante, VisitanteDia
@@ -43,6 +44,7 @@ __all__ = [
     "DiaEvento",
     "Instituicao",
     "InstituicaoDia",
+    "EdicaoInstituicao",
     "Programacao",
     "Grupo",
     "Crianca",

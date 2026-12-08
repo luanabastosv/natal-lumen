@@ -178,8 +178,21 @@ export default function Usuarios() {
   // e a tela tem de dizer isso antes de o botao ser apertado.
   const valeCidade = valeCidadeInteira(perfilEscolhido);
 
+  // So as que participam desta edicao (o Natal Lumen dos adolescentes nao
+  // mostra as do outro). Enquanto a lista da edicao nao chega, as da cidade.
+  const [daEdicaoIds, definirDaEdicaoIds] = useState(null);
+  useEffect(() => {
+    if (!edicaoAtiva) return undefined;
+    let vivo = true;
+    listarInstituicoes({ edicao_id: edicaoAtiva })
+      .then((l) => vivo && definirDaEdicaoIds(new Set(l.map((i) => i.id))))
+      .catch(() => {});
+    return () => {
+      vivo = false;
+    };
+  }, [edicaoAtiva]);
   const instituicoesDaCidade = instituicoes.filter(
-    (i) => i.cidade_id === edicao?.cidade_id,
+    (i) => i.cidade_id === edicao?.cidade_id && (!daEdicaoIds || daEdicaoIds.has(i.id)),
   );
 
   // Sugestoes do campo de grupo: os que ja existem NESTA cidade. O grupo e da

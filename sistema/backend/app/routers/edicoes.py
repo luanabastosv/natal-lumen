@@ -21,7 +21,9 @@ from app.models import (
     Crianca,
     DiaEvento,
     Edicao,
+    EdicaoInstituicao,
     Instituicao,
+    InstituicaoDia,
     Perfil,
     Usuario,
     UsuarioEdicao,
@@ -45,7 +47,7 @@ from app.schemas.cadastros import (
 )
 from app.seguranca.contexto import ContextoAcesso
 from app.seguranca.dependencias import Contexto, exige_admin_geral, exige_permissao
-from app.servicos import apadrinhamento_online, coordenacao, dias, exclusao
+from app.servicos import apadrinhamento_online, coordenacao, dias, exclusao, participacao
 from app.seguranca.reconfirmar import exigir_senha
 from app.servicos.log import registrar
 
@@ -478,6 +480,65 @@ def _instituicao_da_edicao(
     if instituicao is None or instituicao.cidade_id != edicao.cidade_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Instituicao nao encontrada.")
     return instituicao
+
+
+@router.post("/{edicao_id}/instituicoes/{instituicao_id}", status_code=status.HTTP_204_NO_CONTENT)
+def adicionar_instituicao(
+    edicao_id: int,
+    instituicao_id: int,
+    db: BD,
+    ctx: Annotated[ContextoAcesso, Depends(exige_permissao("gerenciar_cadastros"))],
+):
+    """Poe nesta edicao uma instituicao que a cidade ja tem cadastrada (a
+    sugestao que aparece ao digitar o nome em "Nova instituicao")."""
+    instituicao = _instituicao_da_edicao(db, ctx, edicao_id, instituicao_id)
+    participacao.adicionar(db, edicao_id, instituicao_id)
+    registrar(
+        db, "instituicao_na_edicao", usuario_id=ctx.usuario.id,
+        tabela="instituicoes", registro_id=instituicao_id,
+        detalhes={"edicao_id": edicao_id, "nome": instituicao.nome},
+    )
+    db.commit()
+
+
+@router.delete("/{edicao_id}/instituicoes/{instituicao_id}", status_code=status.HTTP_204_NO_CONTENT)
+def tirar_instituicao(
+    edicao_id: int,
+    instituicao_id: int,
+    db: BD,
+    ctx: Annotated[ContextoAcesso, Depends(exige_permissao("gerenciar_cadastros"))],
+):
+    """Tira a instituicao desta edicao (o cadastro dela continua na cidade).
+    So sem crianca nesta edicao: com crianca, ela participa de fato."""
+    instituicao = _instituicao_da_edicao(db, ctx, edicao_id, instituicao_id)
+    quantas = db.scalar(
+        select(func.count()).select_from(Crianca).where(
+            Crianca.edicao_id == edicao_id, Crianca.instituicao_id == instituicao_id
+        )
+    )
+    if quantas:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"{instituicao.nome} tem {quantas} crianca(s) nesta edicao: nao da para tirar.",
+        )
+    db.execute(
+        EdicaoInstituicao.__table__.delete().where(
+            EdicaoInstituicao.edicao_id == edicao_id,
+            EdicaoInstituicao.instituicao_id == instituicao_id,
+        )
+    )
+    db.execute(
+        InstituicaoDia.__table__.delete().where(
+            InstituicaoDia.edicao_id == edicao_id,
+            InstituicaoDia.instituicao_id == instituicao_id,
+        )
+    )
+    registrar(
+        db, "instituicao_fora_da_edicao", usuario_id=ctx.usuario.id,
+        tabela="instituicoes", registro_id=instituicao_id,
+        detalhes={"edicao_id": edicao_id, "nome": instituicao.nome},
+    )
+    db.commit()
 
 
 def _atribuicoes_de_monitor(db: Session, edicao_id: int, instituicao_id: int):

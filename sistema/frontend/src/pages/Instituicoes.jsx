@@ -12,6 +12,8 @@ import FichaSimples from "../components/dados/FichaSimples.jsx";
 import ImprimirLista from "../components/dados/ImprimirLista.jsx";
 import { Imprimir } from "../components/core/icones.jsx";
 import {
+  adicionarInstituicaoNaEdicao,
+  tirarInstituicaoDaEdicao,
   apagarInstituicao,
   criarInstituicao,
   definirDiaDaInstituicao,
@@ -30,12 +32,20 @@ import { useNotificar } from "../contexts/useNotificar.js";
 import { useSessao } from "../contexts/useSessao.js";
 import useTelaEstreita from "../hooks/useTelaEstreita.js";
 
+/** "Oásis" -> "oasis": a sugestao nao pode depender do acento. */
+function semAcento(texto) {
+  return (texto ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
 /* O que a janela de exclusao diz alem da conta. Desativar e quase sempre o
    caminho certo: guarda o historico e tira a instituicao do ano corrente. */
 const NOTA_INSTITUICAO =
-  "A conta é de todas as edições, não só da que está aberta aqui: o cadastro " +
-  "da instituição é um só e atravessa os anos. Se ela apenas não participa " +
-  "deste ano, desative em vez de apagar.";
+  "Só dá para apagar a instituição que entrou por engano e nunca recebeu nada. " +
+  "Com crianças de qualquer ano, o caminho é desativar.";
 
 const VAZIO = {
   cidade_id: "",
@@ -133,7 +143,54 @@ export default function Instituicoes() {
     buscar();
   }, [buscar]);
 
+  // As instituicoes que a cidade ja tem e que ainda nao estao nesta edicao: o
+  // Natal Lumen dos adolescentes nao herda a lista do outro, mas ao digitar o
+  // nome a mesma instituicao aparece para so ser adicionada.
+  const [daCidade, definirDaCidade] = useState([]);
+  const sugestoes = (() => {
+    if (emEdicao || !edicaoAtiva || !cidadeBateComEdicao) return [];
+    const busca = semAcento(campos.nome);
+    if (busca.length < 3) return [];
+    const palavras = busca.split(/\s+/);
+    return daCidade
+      .filter((i) => {
+        const n = semAcento(i.nome);
+        return palavras.every((p) => n.includes(p)) || semAcento(i.sigla) === busca;
+      })
+      .slice(0, 5);
+  })();
+
+  async function adicionarExistente(inst) {
+    definirErro("");
+    try {
+      await adicionarInstituicaoNaEdicao(Number(edicaoAtiva), inst.id);
+      notificar(`${inst.nome} agora está em ${edicaoSelecionada?.nome ?? "esta edição"}.`);
+      definirDaCidade((l) => l.filter((x) => x.id !== inst.id));
+      await buscar();
+      // Ja abre a ficha dela, para marcar o dia e os onibus desta edicao.
+      abrirEdicao({ ...inst, na_edicao: true, dia_evento_id: null, onibus: 0, criancas: 0 });
+    } catch (e) {
+      definirErro(e.message);
+    }
+  }
+
+  async function tirarDaEdicao(inst) {
+    definirErro("");
+    try {
+      await tirarInstituicaoDaEdicao(Number(edicaoAtiva), inst.id);
+      notificar(`${inst.nome} saiu de ${edicaoSelecionada?.nome ?? "esta edição"}. O cadastro continua.`);
+      await buscar();
+    } catch (e) {
+      definirErro(e.message);
+    }
+  }
+
   function abrirNova() {
+    if (edicaoAtiva) {
+      listarInstituicoes({ edicao_id: edicaoAtiva, fora_da_edicao: true })
+        .then(definirDaCidade)
+        .catch(() => definirDaCidade([]));
+    }
     definirEmEdicao(null);
     // A cidade ja vem a da edicao escolhida: cadastrar numa cidade diferente
     // faria a instituicao sumir da lista e o dia nao poder ser marcado.
@@ -201,7 +258,12 @@ export default function Instituicoes() {
     try {
       const salva = emEdicao
         ? await editarInstituicao(emEdicao.id, corpo)
-        : await criarInstituicao({ ...corpo, cidade_id: Number(campos.cidade_id) });
+        : await criarInstituicao({
+            ...corpo,
+            cidade_id: Number(campos.cidade_id),
+            // Ja entra na edicao aberta, se for da mesma cidade.
+            edicao_id: edicaoAtiva && cidadeBateComEdicao ? Number(edicaoAtiva) : undefined,
+          });
 
       // O dia e os onibus vivem noutra tabela (e sao por edicao), entao vao
       // numa chamada propria — mas do ponto de vista de quem preenche e o
@@ -374,6 +436,30 @@ export default function Instituicoes() {
               }
             />
 
+            {sugestoes.length > 0 && (
+              <div className="contas-parecidas">
+                <span className="contas-parecidas__titulo">
+                  Já cadastrada em {edicaoSelecionada?.cidade ?? "nesta cidade"}? Adicione em vez de criar outra:
+                </span>
+                <ul className="contas-parecidas__lista">
+                  {sugestoes.map((i) => (
+                    <li key={i.id} className="contas-parecidas__item">
+                      <span className="conta-existente__quem">
+                        <span className="conta-existente__nome">{i.nome}</span>
+                        <span className="conta-existente__detalhe">
+                          {i.sigla ? `${i.sigla} · ` : ""}
+                          {i.ativo ? "Ativa" : "Inativa"}
+                        </span>
+                      </span>
+                      <Button size="sm" variant="secondary" onClick={() => adicionarExistente(i)}>
+                        Adicionar a esta edição
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             <Entrada
               rotulo="Sigla"
               value={campos.sigla}
@@ -489,8 +575,12 @@ export default function Instituicoes() {
 
       {instituicoes.length === 0 ? (
         <EmptyState
-          titulo="Nenhuma instituição cadastrada"
-          corpo="Cadastre as instituições que enviam listas de crianças nesta cidade."
+          titulo={edicaoAtiva ? "Nenhuma instituição nesta edição" : "Nenhuma instituição cadastrada"}
+          corpo={
+            edicaoAtiva
+              ? "Clique em Nova instituição. Ao digitar o nome, as que a cidade já tem aparecem para você só adicionar."
+              : "Cadastre as instituições que enviam listas de crianças nesta cidade."
+          }
         />
       ) : (
         <div className="tabela-rolagem">
@@ -596,6 +686,13 @@ export default function Instituicoes() {
                           aoEscolher: () => definirDetalhe(i),
                         },
                         { rotulo: "Editar", aoEscolher: () => abrirEdicao(i) },
+                        // Sem crianca nesta edicao, sai so dela; o cadastro
+                        // continua na cidade e volta como sugestao.
+                        edicaoAtiva &&
+                          !i.criancas && {
+                            rotulo: "Tirar desta edição",
+                            aoEscolher: () => tirarDaEdicao(i),
+                          },
                         souGeral && {
                           rotulo: i.ativo ? "Desativar" : "Ativar",
                           aoEscolher: () => alternarAtivo(i),
@@ -720,6 +817,7 @@ export default function Instituicoes() {
           nome={exclusao.registro.nome}
           dependencias={exclusao.dependencias}
           nota={NOTA_INSTITUICAO}
+          soVazia
           erro={exclusao.erro}
           apagando={exclusao.apagando}
           aoConfirmar={confirmarExclusao}

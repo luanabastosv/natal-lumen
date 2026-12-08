@@ -129,6 +129,9 @@ class MonitorResponsavelIn(BaseModel):
 
 class InstituicaoIn(BaseModel):
     cidade_id: int
+    # A edicao em que ela ja entra (a que esta aberta na tela). Sem ela, a
+    # instituicao fica so no cadastro da cidade.
+    edicao_id: int | None = None
     nome: str = Field(min_length=2, max_length=180)
     # Em branco o sistema sugere a partir do nome.
     sigla: str | None = Field(default=None, min_length=1, max_length=6)
@@ -166,6 +169,8 @@ class InstituicaoOut(BaseModel):
     # transporte combinado, e o numero e zero.
     onibus: int = 0
     criancas: int = 0
+    # Com uma edicao escolhida: se ela participa dessa edicao.
+    na_edicao: bool = False
     # O monitor responsavel nesta edicao, com o contato dele. So vem para quem
     # gerencia os cadastros da edicao: e o telefone pessoal de um voluntario.
     monitor_responsavel_id: int | None = None

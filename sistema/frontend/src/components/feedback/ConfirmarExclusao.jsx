@@ -57,6 +57,10 @@ export default function ConfirmarExclusao({
   // que nao tem volta e leva muito junto (edicao, cidade). `aoConfirmar`
   // recebe a senha digitada.
   pedirSenha = false,
+  // Com algo ligado, nao apaga de jeito nenhum: a janela so explica e manda
+  // desativar. A instituicao e assim desde 07/12/2026 (o cadastro atravessa
+  // os anos, e apagar levaria o historico junto).
+  soVazia = false,
   aoConfirmar,
   aoFechar,
 }) {
@@ -68,6 +72,8 @@ export default function ConfirmarExclusao({
   const conferindo = !dependencias && !erro;
   const itens = dependencias?.itens ?? [];
   const total = dependencias?.total ?? 0;
+  // A conta traz a propria instituicao; o que barra e o que esta ligado a ela.
+  const barrada = soVazia && itens.some((i) => i.chave !== "instituicoes");
 
   function fechar() {
     if (!apagando) aoFechar();
@@ -76,9 +82,16 @@ export default function ConfirmarExclusao({
   return (
     <Modal
       rotulo={rotulo}
-      titulo={`Apagar ${nome}?`}
+      titulo={barrada ? `${nome} não pode ser apagada` : `Apagar ${nome}?`}
       aoFechar={fechar}
       rodape={
+        barrada ? (
+          <div className="barra-acoes barra-acoes--fim" style={{ marginTop: 0 }}>
+            <Button variant="secondary" onClick={fechar}>
+              Entendi
+            </Button>
+          </div>
+        ) : (
         <div className="barra-acoes barra-acoes--fim" style={{ marginTop: 0 }}>
           <Button
             variant="perigo"
@@ -92,13 +105,32 @@ export default function ConfirmarExclusao({
             Cancelar
           </Button>
         </div>
+        )
       }
     >
       <Mensagem tipo="erro">{erro}</Mensagem>
 
       {conferindo ? (
         <Carregando>Conferindo o que está ligado a {nome}...</Carregando>
-      ) : !dependencias ? null : total === 0 ? (
+      ) : !dependencias ? null : barrada ? (
+        <>
+          <p className="exclusao__texto">
+            <strong>{nome}</strong> tem dados guardados, deste ano ou de anos
+            anteriores:
+          </p>
+          <ul className="exclusao__lista">
+            {itens
+              .filter((item) => item.chave !== "instituicoes")
+              .map((item) => (
+                <li key={item.chave}>{rotular(item)}</li>
+              ))}
+          </ul>
+          <p className="exclusao__texto">
+            Para não perder esse histórico, ela não é apagada. Se ela não participa
+            mais, use <strong>Desativar</strong>.
+          </p>
+        </>
+      ) : total === 0 ? (
         <p className="exclusao__texto">
           Nada depende de <strong>{nome}</strong> — apagar não leva mais nada junto.
         </p>
@@ -115,9 +147,11 @@ export default function ConfirmarExclusao({
         </>
       )}
 
-      {nota && <p className="campo__dica">{nota}</p>}
+      {nota && !barrada && <p className="campo__dica">{nota}</p>}
 
-      <Mensagem tipo="aviso">Não dá para voltar atrás depois de apagar.</Mensagem>
+      {!barrada && (
+        <Mensagem tipo="aviso">Não dá para voltar atrás depois de apagar.</Mensagem>
+      )}
 
       {pedirSenha && (
         <form

@@ -237,13 +237,15 @@ export default function Criancas() {
 
   useEffect(() => {
     let vivo = true;
-    listarInstituicoes()
+    // So as desta edicao: o Natal Lumen dos adolescentes nao oferece as
+    // instituicoes do outro (ver servicos/participacao.py).
+    listarInstituicoes({ edicao_id: edicaoAtiva || undefined })
       .then((insts) => vivo && definirInstituicoes(insts))
       .catch((e) => vivo && definirErro(e.message));
     return () => {
       vivo = false;
     };
-  }, []);
+  }, [edicaoAtiva]);
 
   // Trocar de edicao na lateral recomeca a planilha: as abas, a pagina e as
   // linhas marcadas sao todas da edicao anterior. Ajustado durante o render, e

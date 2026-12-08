@@ -72,6 +72,12 @@ export const listarInstituicoes = (filtros = {}) => {
 export const fichaDaInstituicao = (id, edicaoId) =>
   api.get(`/instituicoes/${id}/ficha?edicao_id=${edicaoId}`);
 export const criarInstituicao = (dados) => api.post("/instituicoes", dados);
+/** Poe nesta edicao uma instituicao que a cidade ja tem; e tira (o cadastro
+ *  continua na cidade). */
+export const adicionarInstituicaoNaEdicao = (edicaoId, instituicaoId) =>
+  api.post(`/edicoes/${edicaoId}/instituicoes/${instituicaoId}`);
+export const tirarInstituicaoDaEdicao = (edicaoId, instituicaoId) =>
+  api.delete(`/edicoes/${edicaoId}/instituicoes/${instituicaoId}`);
 export const editarInstituicao = (id, dados) => api.patch(`/instituicoes/${id}`, dados);
 export const dependenciasDaInstituicao = (id) =>
   api.get(`/instituicoes/${id}/dependencias`);

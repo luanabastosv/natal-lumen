@@ -541,6 +541,39 @@ def main() -> None:
                 verifica("a coordenacao da edicao NAO mexe no acesso da geral",
                          r.status_code in (403, 404), str(r.status_code))
 
+        print("\nCada edicao com as suas instituicoes")
+        if ed_for27:
+            ids = lambda r: {i["id"] for i in r.json()} if r.status_code == 200 else set()
+            r = ca.get("/instituicoes", params={"edicao_id": ed_for27["id"]})
+            verifica("a edicao nova nao herda as instituicoes da outra", inst_a["id"] not in ids(r), r.text[:120])
+            r = ca.get("/instituicoes", params={"edicao_id": ed_for27["id"], "fora_da_edicao": "true"})
+            verifica("elas vem como sugestao (fora da edicao)", inst_a["id"] in ids(r), r.text[:120])
+            r = cc.post(f"/edicoes/{ed_for27['id']}/instituicoes/{inst_a['id']}")
+            verifica("a coordenacao de outra edicao nao poe (403/404)", r.status_code in (403, 404), str(r.status_code))
+            r = ca.post(f"/edicoes/{ed_for27['id']}/instituicoes/{inst_a['id']}")
+            verifica("adiciona a instituicao que a cidade ja tem", r.status_code == 204, r.text[:120])
+            r = ca.get("/instituicoes", params={"edicao_id": ed_for27["id"]})
+            linha = next((i for i in r.json() if i["id"] == inst_a["id"]), {})
+            verifica("e ela passa a aparecer na edicao", linha.get("na_edicao") is True, str(linha)[:120])
+            r = ca.delete(f"/edicoes/{ed_for27['id']}/instituicoes/{inst_a['id']}")
+            verifica("tira da edicao (sem crianca nela)", r.status_code == 204, r.text[:120])
+            r = ca.get("/instituicoes", params={"edicao_id": ed_for27["id"]})
+            verifica("e ela sai da lista da edicao", inst_a["id"] not in ids(r))
+            verifica("mas o cadastro continua", db.get(Instituicao, inst_a["id"]) is not None)
+            r = ca.post("/instituicoes", json={"cidade_id": fortaleza["id"], "edicao_id": ed_for27["id"],
+                                               "nome": f"{MARCA} So de 2027"})
+            nova = r.json() if r.status_code == 201 else {}
+            verifica("instituicao nova ja nasce na edicao aberta", r.status_code == 201, r.text[:120])
+            r = ca.get("/instituicoes", params={"edicao_id": ed_for27["id"]})
+            verifica("e aparece nela", nova.get("id") in ids(r))
+            r = ca.get("/instituicoes", params={"edicao_id": ed_for["id"]})
+            verifica("e nao na outra edicao", nova.get("id") not in ids(r))
+            db.add(Crianca(edicao_id=ed_for27["id"], instituicao_id=nova["id"], codigo="N01",
+                           nome=f"{MARCA} Crianca N", idade=8, sexo="F"))
+            db.commit()
+            r = ca.delete(f"/edicoes/{ed_for27['id']}/instituicoes/{nova['id']}")
+            verifica("com crianca na edicao, nao tira (409)", r.status_code == 409, str(r.status_code))
+
         print("\nCSRF continua valendo nestas rotas")
         sem_csrf = TestClient(app)
         entrar(sem_csrf, admin.email)
@@ -617,20 +650,23 @@ def main() -> None:
         )
 
         r = ca.delete(f"/instituicoes/{inst_b['id']}?confirmar=true")
-        verifica("apaga instituicao confirmada", r.status_code == 204, r.text[:110])
-
+        verifica("nem confirmando: instituicao com dados NAO e apagada (409)",
+                 r.status_code == 409, f"{r.status_code} {r.text[:90]}")
         db.expire_all()
         verifica(
-            "as criancas da instituicao sairam",
+            "as criancas continuam la",
             db.scalar(
                 select(func.count()).select_from(Crianca)
                 .where(Crianca.instituicao_id == inst_b["id"])
-            ) == 0,
+            ) == 2,
         )
-        verifica(
-            "o apadrinhamento saiu junto com a crianca",
-            db.get(Apadrinhamento, apadrinhamento_id) is None,
-        )
+
+        # Sem nada ligado (entrou por engano), apaga.
+        db.execute(delete(Apadrinhamento).where(Apadrinhamento.id == apadrinhamento_id))
+        db.execute(delete(Crianca).where(Crianca.instituicao_id == inst_b["id"]))
+        db.commit()
+        r = ca.delete(f"/instituicoes/{inst_b['id']}")
+        verifica("instituicao vazia e apagada", r.status_code == 204, r.text[:110])
         verifica(
             "o padrinho continua: ele e da edicao, nao da instituicao",
             db.get(Padrinho, padrinho_id) is not None,
