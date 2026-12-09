@@ -5,6 +5,10 @@ Roda toda noite, chamado pelo `backup.sh` logo depois do backup. Existe para o
 dia em que o sistema cair: a equipe continua acompanhando pela planilha da
 noite anterior. O que vai nela esta em app/servicos/planilha.py.
 
+Depois que o evento e finalizado, a planilha daquela edicao para de sair toda
+noite: vai uma ultima na primeira noite depois de finalizar (o retrato do
+fechamento) e, dali em diante, uma por mes, no dia 1. Ver `sobe_hoje`.
+
 Cada noite e um arquivo NOVO ("Fortaleza 2026 — 2026-10-08"): os anteriores
 ficam, e da para ver como estava num dia que deu problema.
 
@@ -17,7 +21,9 @@ e o acesso a ela deve ser so da coordenacao.
 """
 
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
@@ -28,6 +34,22 @@ from app.servicos import drive, planilha
 PASTA = "Planilhas diárias"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 PLANILHA_GOOGLE = "application/vnd.google-apps.spreadsheet"
+FUSO = ZoneInfo("America/Fortaleza")
+
+
+def sobe_hoje(edicao: Edicao, agora: datetime | None = None) -> bool:
+    """Se a planilha desta edicao sai nesta rodada.
+
+    Evento em andamento: toda noite. Finalizado: so a primeira noite depois de
+    finalizar (ate 24 h depois) e o dia 1 de cada mes. Com o evento encerrado
+    os numeros quase nao mudam, e uma planilha nova por dia so enche a pasta.
+    """
+    if edicao.finalizada_em is None:
+        return True
+    agora = agora or datetime.now(UTC)
+    if agora - edicao.finalizada_em < timedelta(hours=24):
+        return True
+    return agora.astimezone(FUSO).day == 1
 
 
 def main(argumentos: list[str]) -> int:
@@ -39,8 +61,11 @@ def main(argumentos: list[str]) -> int:
         # Edicao de teste (ZZ) nunca vai para o Drive da equipe.
         edicoes = [
             e for e in db.scalars(select(Edicao).where(Edicao.ativa.is_(True))).all()
-            if not e.nome.upper().startswith("ZZ")
+            if not e.nome.upper().startswith("ZZ") and sobe_hoje(e)
         ]
+        if not edicoes:
+            print("Nenhuma planilha hoje: evento finalizado, a proxima sai no dia 1.")
+            return 0
 
         pasta_id = None
         if drive.configurado():
