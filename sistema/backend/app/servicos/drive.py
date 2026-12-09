@@ -248,6 +248,46 @@ def garantir_caminho(*nomes: str) -> str:
     return pai or config.drive_pasta_id
 
 
+def listar(pasta_id: str) -> list[dict]:
+    """Os arquivos de uma pasta: [{"id", "name"}], so os que nao estao na lixeira.
+
+    Com o escopo `drive.file`, so aparece o que a propria conta de servico
+    criou. Um arquivo posto ali a mao por alguem da equipe nem e listado, e por
+    isso nunca entra numa limpeza.
+    """
+    if not configurado():
+        raise ErroDrive("O envio para o Drive nao esta configurado neste servidor.")
+
+    token = _access_token()
+    arquivos: list[dict] = []
+    pagina = None
+    try:
+        with _cliente() as cliente:
+            while True:
+                params = {
+                    "q": f"'{pasta_id}' in parents and trashed = false",
+                    "fields": "nextPageToken, files(id, name)",
+                    "pageSize": "1000",
+                    "supportsAllDrives": "true",
+                    "includeItemsFromAllDrives": "true",
+                }
+                if pagina:
+                    params["pageToken"] = pagina
+                resposta = cliente.get(
+                    ARQUIVOS_URL, params=params,
+                    headers={"Authorization": f"Bearer {token}"},
+                )
+                if resposta.status_code != 200:
+                    raise ErroDrive(_traduzir(resposta), detalhe=resposta.text[:300])
+                corpo = resposta.json()
+                arquivos += corpo.get("files", [])
+                pagina = corpo.get("nextPageToken")
+                if not pagina:
+                    return arquivos
+    except httpx.HTTPError as erro:
+        raise ErroDrive("Nao foi possivel falar com o Google.", detalhe=str(erro))
+
+
 def para_a_lixeira(arquivo_id: str) -> None:
     """Manda um arquivo que a conta de servico criou para a lixeira do Drive.
 
