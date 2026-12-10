@@ -325,11 +325,18 @@ export default function Financeiro() {
       if (r.erro) {
         definirErro(r.erro);
       } else {
-        notificar(
-          r.novos
-            ? `${r.novos} venda(s) nova(s) da lojinha.`
-            : "A lojinha já estava em dia.",
-        );
+        // Venda paga que ficou de fora nao e "em dia".
+        if (r.sem_edicao && !r.novos) {
+          definirErro(
+            `${r.sem_edicao} venda(s) paga(s) ficaram de fora: não há como saber de qual edição são.`,
+          );
+        } else {
+          notificar(
+            r.novos
+              ? `${r.novos} venda(s) nova(s) da lojinha.`
+              : "A lojinha já estava em dia.",
+          );
+        }
         if (r.mudou) buscar();
       }
     } catch (e) {

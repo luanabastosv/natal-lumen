@@ -272,6 +272,15 @@ def main() -> None:
         verifica("nada sai do caixa", set(da_lojinha(db, ed.id)) == {"#1"})
         loja.erro = ""
 
+        print("\nsegunda edicao no mesmo ano")
+        outra = Edicao(cidade_id=cidade.id, ano=2026, nome=f"{MARCA} 2026 Adolescentes",
+                       valor_cesta=130, valor_festa=60)
+        db.add(outra); db.commit()
+        loja.pedidos.append(pedido(7, "2026-11-22T10:00:00Z", "20.0"))
+        r = lojinha.copiar(db, forcar=True, hoje=HOJE, edicoes=[ed, outra])
+        verifica("a venda segue na edicao que ja recebia", "#7" in da_lojinha(db, ed.id), str(r))
+        verifica("nada vai para a outra", not da_lojinha(db, outra.id))
+
         print("\nsem credenciais")
         shopify.configurado = lambda: False
         r = cc.post("/recebimentos/lojinha?forcar=true")

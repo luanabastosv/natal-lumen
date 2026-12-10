@@ -20,9 +20,10 @@ As regras:
   edicao    a do ANO DA CAMPANHA do pedido. A campanha de um ano vende de
             julho a junho do ano seguinte (a de 2025 vendeu de novembro de
             2025 ate janeiro de 2026), entao o pedido de janeiro conta para o
-            ano anterior. So entra se houver exatamente UMA edicao naquele
-            ano: com duas, nao ha como saber de qual cidade foi a venda, e o
-            pedido fica de fora em vez de cair na errada.
+            ano anterior. Com mais de uma edicao no ano (a dos
+            adolescentes), a venda segue na que ja recebe a lojinha. Se
+            nenhuma recebe, ou se mais de uma recebe, nao ha como saber de
+            qual foi, e o pedido fica de fora em vez de cair na errada.
 
 A loja tem mais pedidos do que o Shopify deixa ler de uma vez (limite de
 pontos por segundo). Por isso a copia le so o que mudou desde a ultima venda
@@ -190,12 +191,22 @@ def _pedidos(desde: date, mudados_desde: datetime | None) -> list[dict]:
 
 
 def _edicao_por_ano(db: Session, edicoes: list[Edicao] | None):
-    """ano -> id da edicao, so para os anos com UMA edicao."""
+    """ano -> id da edicao que recebe as vendas daquele ano."""
     todas = edicoes if edicoes is not None else db.scalars(select(Edicao)).all()
     por_ano: dict[int, list[int]] = {}
     for e in todas:
         por_ano.setdefault(e.ano, []).append(e.id)
-    return {ano: ids[0] for ano, ids in por_ano.items() if len(ids) == 1}
+    ja_recebem = set(db.scalars(
+        select(Recebimento.edicao_id)
+        .where(Recebimento.shopify_pedido_id.is_not(None))
+        .distinct()
+    ).all())
+    escolhida: dict[int, int] = {}
+    for ano, ids in por_ano.items():
+        candidatas = ids if len(ids) == 1 else [i for i in ids if i in ja_recebem]
+        if len(candidatas) == 1:
+            escolhida[ano] = candidatas[0]
+    return escolhida
 
 
 def copiar(
