@@ -67,6 +67,9 @@ export const CATEGORIAS_SAIDA = [
   "Peça",
   "Música",
   "Alimentação",
+  "Programação",
+  "Material gráfico",
+  "Comunicação/Marketing",
   "Outros",
 ];
 

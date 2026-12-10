@@ -83,8 +83,8 @@ const NOVA_SAIDA = {
    categorica validada (CVD deltaE >= 8 entre vizinhas NESTA ordem), e as
    fatias saem nesta ordem para as vizinhas serem sempre as validadas.
 
-   Onze categorias e oito cores: uma nona cor gerada seria indistinguivel. As
-   tres que sobram (as de menos gasto esperado) e as de texto livre de antes
+   Quatorze categorias e oito cores: uma nona cor gerada seria indistinguivel.
+   As que sobram (as de menos gasto esperado) e as de texto livre de antes
    da lista fechada ficam num cinza neutro — mas cada uma com a PROPRIA fatia
    e o proprio nome na legenda, e nunca juntas num "demais". Amarelo, aqua e
    rosa ficam abaixo de 3:1 sobre o branco: por isso nome e valor vao sempre
