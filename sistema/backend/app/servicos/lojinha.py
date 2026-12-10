@@ -24,6 +24,11 @@ As regras:
             ano: com duas, nao ha como saber de qual cidade foi a venda, e o
             pedido fica de fora em vez de cair na errada.
 
+A loja tem mais pedidos do que o Shopify deixa ler de uma vez (limite de
+pontos por segundo). Por isso a copia le so o que mudou desde a ultima venda
+copiada (novo, pago, estornado ou cancelado, tudo mexe no `updated_at`) e,
+quando o Shopify pede para esperar, espera e continua.
+
 A copia roda quando a tela do financeiro abre (no maximo uma vez a cada
 INTERVALO, para nao bater no Shopify a cada clique) e pelo botao de atualizar.
 """
@@ -36,7 +41,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Edicao, Recebimento
@@ -54,6 +59,13 @@ JANELA_DIAS = 59
 INTERVALO_S = 300
 
 POR_PAGINA = 30
+
+# Folga para tras no "o que mudou desde a ultima venda copiada".
+FOLGA = timedelta(days=2)
+
+# Quando o Shopify pede para esperar: quanto esperar e quantas vezes seguidas.
+ESPERA_S = 4
+TENTATIVAS = 10
 
 PAGOS = {"PAID", "PARTIALLY_REFUNDED"}
 
@@ -146,17 +158,31 @@ def _conta_como_recebido(pedido: dict) -> bool:
     )
 
 
-def _pedidos(desde: date) -> list[dict]:
+def _pediu_para_esperar(erros: list[dict]) -> bool:
+    return any((e.get("extensions") or {}).get("code") == "THROTTLED" for e in erros)
+
+
+def _pagina(variaveis: dict) -> dict:
+    for tentativa in range(1, TENTATIVAS + 1):
+        resposta = shopify.consultar(CONSULTA, variaveis)
+        erros = resposta.get("errors")
+        if not erros:
+            return resposta["data"]["orders"]
+        if not _pediu_para_esperar(erros) or tentativa == TENTATIVAS:
+            break
+        time.sleep(ESPERA_S)
+    mensagem = "; ".join(e.get("message", "") for e in erros)
+    raise shopify.ErroShopify(f"O Shopify recusou a lista de pedidos: {mensagem}")
+
+
+def _pedidos(desde: date, mudados_desde: datetime | None) -> list[dict]:
+    busca = f"created_at:>={desde.isoformat()}"
+    if mudados_desde:
+        busca += f" updated_at:>={mudados_desde.date().isoformat()}"
     pedidos: list[dict] = []
     depois = None
     while True:
-        resposta = shopify.consultar(
-            CONSULTA, {"depois": depois, "busca": f"created_at:>={desde.isoformat()}"}
-        )
-        if resposta.get("errors"):
-            mensagem = "; ".join(e.get("message", "") for e in resposta["errors"])
-            raise shopify.ErroShopify(f"O Shopify recusou a lista de pedidos: {mensagem}")
-        pagina = resposta["data"]["orders"]
+        pagina = _pagina({"depois": depois, "busca": busca})
         pedidos += pagina["nodes"]
         if not pagina["pageInfo"]["hasNextPage"]:
             return pedidos
@@ -191,8 +217,14 @@ def copiar(
         if not forcar and time.monotonic() - _ultima_copia["em"] < INTERVALO_S:
             return Resultado()
         hoje = hoje or datetime.now(FUSO).date()
+        ultima = db.scalar(
+            select(func.max(Recebimento.criado_em))
+            .where(Recebimento.shopify_pedido_id.is_not(None))
+        )
         try:
-            pedidos = _pedidos(hoje - timedelta(days=JANELA_DIAS))
+            pedidos = _pedidos(
+                hoje - timedelta(days=JANELA_DIAS), ultima - FOLGA if ultima else None
+            )
         except shopify.ErroShopify as erro:
             return Resultado(erro=str(erro))
 

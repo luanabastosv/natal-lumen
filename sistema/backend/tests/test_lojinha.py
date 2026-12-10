@@ -74,10 +74,15 @@ class LojaDeMentira:
         self.pedidos = pedidos
         self.buscas: list[str] = []
         self.erro = ""
+        # Quantas vezes seguidas ainda vai pedir para esperar.
+        self.esperas = 0
 
     def consultar(self, documento, variaveis=None):
         if self.erro:
             raise shopify.ErroShopify(self.erro)
+        if self.esperas:
+            self.esperas -= 1
+            return {"errors": [{"message": "Throttled", "extensions": {"code": "THROTTLED"}}]}
         self.buscas.append(variaveis["busca"])
         inicio = int(variaveis.get("depois") or 0)
         pagina = self.pedidos[inicio:inicio + 2]
@@ -183,7 +188,7 @@ def main() -> None:
         verifica("copiou", r.copiou and r.erro is None, str(r))
         verifica("so o pedido pago e o estornado em parte entram", r.novos == 2, str(r))
         verifica("a venda da campanha passada fica de fora", r.sem_edicao == 1, str(r))
-        verifica("pede so os ultimos 59 dias", loja.buscas[0] == "created_at:>=2026-09-25", loja.buscas[0])
+        verifica("pede so os ultimos 59 dias", loja.buscas[0].startswith("created_at:>=2026-09-25"), loja.buscas[0])
         verifica("leu as tres paginas", len(loja.buscas) == 3, str(loja.buscas))
         linhas = da_lojinha(db, ed.id)
         verifica("entraram o #1 e o #5", set(linhas) == {"#1", "#5"}, str(set(linhas)))
@@ -199,6 +204,19 @@ def main() -> None:
         verifica("nada novo, nada duplicado",
                  (r.novos, r.atualizados, r.removidos, r.mudou) == (0, 0, 0, False), str(r))
         verifica("continuam duas linhas", len(da_lojinha(db, ed.id)) == 2)
+
+        verifica("depois da primeira, so o que mudou",
+                 " updated_at:>=" in loja.buscas[-1], loja.buscas[-1])
+
+        print("\nShopify pede para esperar")
+        espera_antes, lojinha.ESPERA_S = lojinha.ESPERA_S, 0
+        loja.esperas = 3
+        r = lojinha.copiar(db, forcar=True, hoje=HOJE, edicoes=[ed])
+        verifica("espera e termina a copia", r.copiou and r.erro is None, str(r))
+        loja.esperas = lojinha.TENTATIVAS
+        r = lojinha.copiar(db, forcar=True, hoje=HOJE, edicoes=[ed])
+        verifica("desiste depois do limite", not r.copiou and "Throttled" in (r.erro or ""), str(r))
+        loja.esperas, lojinha.ESPERA_S = 0, espera_antes
 
         print("\nsem forcar, logo depois")
         r = lojinha.copiar(db, hoje=HOJE, edicoes=[ed])
