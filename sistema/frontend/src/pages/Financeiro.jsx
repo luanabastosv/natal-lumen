@@ -101,6 +101,7 @@ const COR_SAIDA = [
   ["Material gráfico", "#8fae1b"],
   ["Comunicação/Marketing", "#c04fd8"],
   ["Produtos lojinha", "#12306b"],
+  ["Ônibus", "#00605a"],
 ];
 const COR_NEUTRA = "#8a8984";
 
