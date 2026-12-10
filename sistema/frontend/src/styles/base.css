@@ -9494,6 +9494,43 @@ button.checkin-lista__botao:not(:disabled):active {
   color: var(--text-on-light-muted);
 }
 
+.presenca {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.presenca th,
+.presenca td {
+  padding: var(--space-3) 0;
+  text-align: right;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.presenca tr > :first-child {
+  text-align: left;
+}
+
+.presenca thead th {
+  font-size: var(--size-small);
+  font-weight: 600;
+  color: var(--text-on-light-muted);
+}
+
+.presenca td {
+  font-size: var(--size-h3);
+  font-weight: 800;
+  color: var(--text-on-light-primary);
+}
+
+.presenca tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.presenca__total > * {
+  font-weight: 800;
+}
+
 .estrada__topo {
   display: flex;
   align-items: baseline;

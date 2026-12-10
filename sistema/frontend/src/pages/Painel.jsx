@@ -25,6 +25,7 @@ import { buscarPainelMonitoria } from "../services/monitoria.js";
 import { buscarProgramacao } from "../services/programacao.js";
 import NucleosDoEvento from "../components/dados/NucleosDoEvento.jsx";
 import DiaDoEvento from "../components/dados/DiaDoEvento.jsx";
+import DiasEncerrados from "../components/dados/DiasEncerrados.jsx";
 import PainelSerFeliz from "../components/dados/PainelSerFeliz.jsx";
 import AgradecimentoEvento from "../components/feedback/AgradecimentoEvento.jsx";
 import { eCoordenacaoGeral } from "../components/layout/menu.js";
@@ -436,7 +437,7 @@ export default function Painel() {
               </h1>
               <Rabisco tamanho={40} className="abertura__onda" />
             </div>
-            {depoisDoEvento ? (
+            {depoisDoEvento || edicao?.finalizada ? (
               // O evento acabou: o painel vira o agradecimento. O que a pessoa
               // fez continua nos numeros abaixo; as listas ficaram com a
               // coordenacao.
@@ -547,6 +548,8 @@ export default function Painel() {
               check-in (coordenacao e monitoria); o monitor ve a turma dele.
               Some sozinho enquanto ninguem foi marcado. */}
           {pode("fazer_checkin") && edicaoAtiva && <DiaDoEvento edicaoId={edicaoAtiva} />}
+          {/* Passado o dia, fica o fechamento: quantas foram e faltaram. */}
+          {pode("fazer_checkin") && edicaoAtiva && <DiasEncerrados edicaoId={edicaoAtiva} />}
 
           {podeVerNumeros && carregando && <Carregando tela>Somando os números...</Carregando>}
 

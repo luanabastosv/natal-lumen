@@ -223,6 +223,17 @@ class ResumoDoDia(BaseModel):
     hoje: bool = False
 
 
+class DiaEncerrado(BaseModel):
+    """O fechamento de um dia do evento que ja passou. Quem ficou sem marca
+    nenhuma conta como faltante: nao foi."""
+
+    dia_data: date
+    dia_descricao: str | None = None
+    criancas: int
+    foram: int
+    faltaram: int
+
+
 class CheckinOut(BaseModel):
     crianca_id: int
     nome: str

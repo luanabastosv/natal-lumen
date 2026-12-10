@@ -74,3 +74,7 @@ export const desfazerCheckout = (criancaId, edicaoId) =>
 /** Os numeros do dia do evento para o painel: check-in, faltas e saidas. */
 export const resumoDoDia = (edicaoId) =>
   comFiltros("/checkin/resumo", { edicao_id: edicaoId });
+
+/** Quantas foram e quantas faltaram em cada dia que ja passou. */
+export const diasEncerrados = (edicaoId) =>
+  comFiltros("/checkin/dias", { edicao_id: edicaoId });

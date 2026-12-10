@@ -858,6 +858,27 @@ def main() -> None:
                  f"{antes} -> {depois}")
         cfg.checkout_abre_as = "15:30"
 
+        print("\nFechamento dos dias que passaram")
+        r = cc.get("/checkin/dias", params={"edicao_id": edicao.id})
+        verifica("o dia de hoje ainda nao entra",
+                 r.status_code == 200 and all(d["dia_data"] < depois["dia_data"] for d in r.json()),
+                 r.text[:200])
+        dia = db.scalar(select(DiaEvento).where(
+            DiaEvento.edicao_id == edicao.id, DiaEvento.data == date.fromisoformat(depois["dia_data"])))
+        data_de_hoje = dia.data
+        dia.data = data_de_hoje - timedelta(days=30)
+        db.commit()
+        r = cc.get("/checkin/dias", params={"edicao_id": edicao.id})
+        linha = next((d for d in r.json() if d["dia_data"] == dia.data.isoformat()), {})
+        verifica("o dia passado traz quem foi e quem faltou",
+                 linha.get("foram") == depois["checkin"]
+                 and linha.get("faltaram") == depois["criancas"] - depois["checkin"],
+                 f"{linha} / {depois}")
+        r = ck.get("/checkin/dias", params={"edicao_id": edicao.id})
+        verifica("comissario NAO recebe o fechamento", r.status_code == 403, str(r.status_code))
+        dia.data = data_de_hoje
+        db.commit()
+
     finally:
         limpar(db, log_inicial)
         db.close()

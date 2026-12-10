@@ -39,6 +39,7 @@ from app.schemas.logistica import (
     CheckoutAberto,
     CheckoutLinha,
     ResumoDoDia,
+    DiaEncerrado,
     DiaCheckin,
     InstituicaoKits,
     KitConferir,
@@ -1054,6 +1055,34 @@ def resumo_do_dia(db: BD, ctx: Checkin, edicao_id: int):
         dia_data=dia.data, dia_descricao=dia.descricao,
         hoje=dia.data == _hoje(),
     )
+
+
+@router.get("/checkin/dias", response_model=list[DiaEncerrado])
+def dias_encerrados(db: BD, ctx: Checkin, edicao_id: int):
+    """Quantas criancas foram e quantas faltaram em cada dia que ja passou.
+
+    So entra o dia que teve check-in (o de hoje ainda esta em andamento). Sem
+    as desistentes e no alcance de quem pergunta, como o resumo do dia."""
+    if not ctx.alcanca_edicao(edicao_id, "fazer_checkin"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Edicao nao encontrada.")
+    alcance = (
+        (Crianca.edicao_id == edicao_id)
+        & Crianca.desistiu_em.is_(None)
+        & ctx.filtro_criancas("fazer_checkin")
+    )
+    fechados = []
+    for dia in _dias_da_edicao(db, edicao_id):
+        if dia.data >= _hoje():
+            continue
+        criancas, foram = db.execute(
+            select(func.count(), func.count(Crianca.checkin_em)).where(alcance, _no_dia(dia.id))
+        ).one()
+        if foram:
+            fechados.append(DiaEncerrado(
+                dia_data=dia.data, dia_descricao=dia.descricao,
+                criancas=criancas, foram=foram, faltaram=criancas - foram,
+            ))
+    return fechados
 
 
 @router.get("/checkin/qrcode/{crianca_id}")
