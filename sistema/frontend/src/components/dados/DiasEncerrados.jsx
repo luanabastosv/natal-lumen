@@ -26,14 +26,16 @@ export default function DiasEncerrados({ edicaoId }) {
   const linhas = [
     ...dias.map((d) => ({ ...d, nome: rotuloDia(d.dia_data, d.dia_descricao) })),
     ...(dias.length > 1
-      ? [{ nome: "Total", foram: soma("foram"), faltaram: soma("faltaram"), total: true }]
+      ? [{ nome: "Total", foram: soma("foram"), faltaram: soma("faltaram") }]
       : []),
   ];
 
   return (
-    <section className="dia-evento" aria-label="Presença das crianças em cada dia">
-      <h3 className="dia-evento__titulo">Presença em cada dia</h3>
-      <table className="presenca">
+    <section className="cartao" aria-label="Presença das crianças em cada dia">
+      <div className="cartao__topo">
+        <h3 className="cartao__titulo">Presença</h3>
+      </div>
+      <table className="tabela tabela--densa">
         <thead>
           <tr>
             <th>Dia</th>
@@ -43,10 +45,10 @@ export default function DiasEncerrados({ edicaoId }) {
         </thead>
         <tbody>
           {linhas.map((l) => (
-            <tr key={l.nome} className={l.total ? "presenca__total" : undefined}>
-              <th scope="row">{l.nome}</th>
-              <td>{l.foram}</td>
-              <td>{l.faltaram}</td>
+            <tr key={l.nome}>
+              <td>{l.nome}</td>
+              <td className="cartao__numero">{l.foram}</td>
+              <td className="cartao__numero">{l.faltaram}</td>
             </tr>
           ))}
         </tbody>

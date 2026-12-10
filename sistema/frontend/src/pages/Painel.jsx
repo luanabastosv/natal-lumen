@@ -548,8 +548,6 @@ export default function Painel() {
               check-in (coordenacao e monitoria); o monitor ve a turma dele.
               Some sozinho enquanto ninguem foi marcado. */}
           {pode("fazer_checkin") && edicaoAtiva && <DiaDoEvento edicaoId={edicaoAtiva} />}
-          {/* Passado o dia, fica o fechamento: quantas foram e faltaram. */}
-          {pode("fazer_checkin") && edicaoAtiva && <DiasEncerrados edicaoId={edicaoAtiva} />}
 
           {podeVerNumeros && carregando && <Carregando tela>Somando os números...</Carregando>}
 
@@ -775,56 +773,63 @@ export default function Painel() {
                 )}
               </div>
 
-              {/* Cuidados especiais por dia: a conta que a coordenacao leva para
-                  quem acompanha e para a cozinha. O detalhe, na pagina. */}
-              {veCuidados && cuidados !== null && (
-                <section className="cartao cartao--cuidados">
-                  <div className="cartao__topo">
-                    <h3 className="cartao__titulo">Cuidados especiais</h3>
-                    <button
-                      type="button"
-                      className="link-conferir"
-                      onClick={() => navegar("/cuidados")}
-                    >
-                      Ver lista
-                    </button>
-                  </div>
-                  {cuidadosPorDia.length === 0 ? (
-                    <p className="cartao__lede">
-                      Nenhuma autorização avisou necessidade especial ou alergia ainda.
-                    </p>
-                  ) : (
-                    <table className="tabela tabela--densa">
-                      <thead>
-                        <tr>
-                          <th>Dia</th>
-                          <th>{estreita ? "Necessidade" : "Necessidade especial"}</th>
-                          <th>{estreita ? "Alergia" : "Alergia / restrição"}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {cuidadosPorDia.map((d) => (
-                          <tr key={d.chave}>
-                            <td>
-                              {d.data ? (
-                                <EtiquetaDia data={d.data} descricao={d.descricao} />
-                              ) : (
-                                <span className="dia-vazio">sem dia</span>
-                              )}
-                            </td>
-                            <td className="cartao__numero" title={d.data ? rotuloDia(d.data, d.descricao) : undefined}>
-                              {plural(d.necessidade, "criança", "crianças")}
-                            </td>
-                            <td className="cartao__numero">
-                              {plural(d.restricao, "criança", "crianças")}
-                            </td>
+              <div className="painel__cuidados">
+                {/* Cuidados especiais por dia: a conta que a coordenacao leva para
+                    quem acompanha e para a cozinha. O detalhe, na pagina. */}
+                {veCuidados && cuidados !== null && (
+                  <section className="cartao cartao--cuidados">
+                    <div className="cartao__topo">
+                      <h3 className="cartao__titulo">Cuidados especiais</h3>
+                      <button
+                        type="button"
+                        className="link-conferir"
+                        onClick={() => navegar("/cuidados")}
+                      >
+                        Ver lista
+                      </button>
+                    </div>
+                    {cuidadosPorDia.length === 0 ? (
+                      <p className="cartao__lede">
+                        Nenhuma autorização avisou necessidade especial ou alergia ainda.
+                      </p>
+                    ) : (
+                      <table className="tabela tabela--densa">
+                        <thead>
+                          <tr>
+                            <th>Dia</th>
+                            <th>{estreita ? "Necessidade" : "Necessidade especial"}</th>
+                            <th>{estreita ? "Alergia" : "Alergia / restrição"}</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
-                </section>
-              )}
+                        </thead>
+                        <tbody>
+                          {cuidadosPorDia.map((d) => (
+                            <tr key={d.chave}>
+                              <td>
+                                {d.data ? (
+                                  <EtiquetaDia data={d.data} descricao={d.descricao} />
+                                ) : (
+                                  <span className="dia-vazio">sem dia</span>
+                                )}
+                              </td>
+                              <td className="cartao__numero" title={d.data ? rotuloDia(d.data, d.descricao) : undefined}>
+                                {plural(d.necessidade, "criança", "crianças")}
+                              </td>
+                              <td className="cartao__numero">
+                                {plural(d.restricao, "criança", "crianças")}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </section>
+                )}
+                {/* Ao lado, discreto: quantas foram e faltaram em cada dia
+                    que ja passou. */}
+                {pode("fazer_checkin") && edicaoAtiva && (
+                  <DiasEncerrados edicaoId={edicaoAtiva} />
+                )}
+              </div>
 
               {veCuidados && nucleos && <NucleosDoEvento instituicoes={nucleos} />}
 
