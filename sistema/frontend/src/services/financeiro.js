@@ -70,6 +70,7 @@ export const CATEGORIAS_SAIDA = [
   "Programação",
   "Material gráfico",
   "Comunicação/Marketing",
+  "Produtos lojinha",
   "Outros",
 ];
 
