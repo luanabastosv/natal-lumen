@@ -23,6 +23,7 @@ import {
   baixarComprovanteDoRecebimento,
   copiarVendasDaLojinha,
   criarSaida,
+  editarSaida,
   listarRecebimentos,
   listarSaidas,
   subirComprovanteDoRecebimento,
@@ -251,6 +252,8 @@ export default function Financeiro() {
   const [removendo, definirRemovendo] = useState(false);
   const [saida, definirSaida] = useState(NOVA_SAIDA);
   const [salvando, definirSalvando] = useState(false);
+  // A saida que a janela esta editando; nulo quando e uma saida nova.
+  const [editando, definirEditando] = useState(null);
 
   // Um seletor de arquivo para a tela inteira, e nao um por linha: qual linha
   // recebe o arquivo e uma escolha de antes de abrir a janela do sistema.
@@ -373,19 +376,24 @@ export default function Financeiro() {
     definirErro("");
     definirSalvando(true);
     try {
-      await criarSaida({
-        edicao_id: Number(edicaoAtiva),
+      const campos = {
         descricao: saida.descricao.trim(),
         categoria: saida.categoria || null,
-        // Sem campo de quantidade: a saida e o valor gasto, e o "quantas
-        // unidades" ia num campo que quase sempre era 1.
-        quantidade: 1,
         valor_total: saida.valor_total,
         fornecedor: saida.fornecedor.trim() || null,
         data: saida.data,
-      });
-      notificar("Saída registrada.");
+      };
+      if (editando) {
+        await editarSaida(editando.id, campos);
+        notificar("Saída atualizada.");
+      } else {
+        // Sem campo de quantidade: a saida e o valor gasto, e o "quantas
+        // unidades" ia num campo que quase sempre era 1.
+        await criarSaida({ ...campos, edicao_id: Number(edicaoAtiva), quantidade: 1 });
+        notificar("Saída registrada.");
+      }
       definirSaida(NOVA_SAIDA);
+      definirEditando(null);
       definirModal(null);
       buscar();
     } catch (e) {
@@ -393,6 +401,28 @@ export default function Financeiro() {
     } finally {
       definirSalvando(false);
     }
+  }
+
+  function abrirNovaSaida() {
+    // O que sobrou de uma edicao cancelada nao vira saida nova.
+    if (editando) {
+      definirEditando(null);
+      definirSaida(NOVA_SAIDA);
+    }
+    definirModal(SAIDAS);
+  }
+
+  function abrirEdicaoDaSaida(c) {
+    definirErro("");
+    definirEditando(c);
+    definirSaida({
+      descricao: c.descricao,
+      categoria: c.categoria ?? "",
+      valor_total: c.valor_total,
+      fornecedor: c.fornecedor ?? "",
+      data: c.data,
+    });
+    definirModal(SAIDAS);
   }
 
   async function removerSaida(item) {
@@ -585,7 +615,7 @@ export default function Financeiro() {
       )}
 
       {modal === SAIDAS && (
-        <Modal titulo="Nova saída" aoFechar={() => !salvando && definirModal(null)}>
+        <Modal titulo={editando ? "Editar saída" : "Nova saída"} aoFechar={() => !salvando && definirModal(null)}>
           <form onSubmit={salvarSaida}>
             <Entrada rotulo="Descrição" value={saida.descricao}
               onChange={(e) => definirSaida({ ...saida, descricao: e.target.value })} required />
@@ -593,6 +623,11 @@ export default function Financeiro() {
               <Selecao rotulo="Categoria" value={saida.categoria}
                 onChange={(e) => definirSaida({ ...saida, categoria: e.target.value })} required>
                 <option value="" disabled>Selecione</option>
+                {/* A de texto livre, de antes da lista fechada, continua
+                    escolhida ao editar. */}
+                {editando?.categoria && !CATEGORIAS_SAIDA.includes(editando.categoria) && (
+                  <option value={editando.categoria}>{editando.categoria}</option>
+                )}
                 {CATEGORIAS_SAIDA.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
@@ -748,7 +783,7 @@ export default function Financeiro() {
                   cheio por tela — os dois nunca aparecem juntos. */}
               <Button
                 size="sm"
-                onClick={() => definirModal(aba)}
+                onClick={() => (aba === SAIDAS ? abrirNovaSaida() : definirModal(aba))}
                 disabled={!edicaoAtiva}
               >
                 {aba === SAIDAS ? "Nova saída" : "Novo recebimento"}
@@ -816,6 +851,7 @@ export default function Financeiro() {
                                     rotulo: "Ver detalhes",
                                     aoEscolher: () => definirDetalhe(detalheDaSaida(c)),
                                   },
+                                  { rotulo: "Editar", aoEscolher: () => abrirEdicaoDaSaida(c) },
                                   { rotulo: "Remover", perigo: true, aoEscolher: () => removerSaida(c) },
                                 ]}
                               />
