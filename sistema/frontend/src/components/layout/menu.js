@@ -60,7 +60,14 @@ export const ITENS_MENU = [
     permissoes: ["gerenciar_compras", "registrar_pagamentos"],
     Icone: MenuFinanceiro,
   },
-  { para: "/checkin", rotulo: "Check-in", permissao: "fazer_checkin", Icone: MenuCheckin },
+  {
+    para: "/checkin",
+    rotulo: "Check-in",
+    permissao: "fazer_checkin",
+    // Acabado o evento, nao ha o que marcar: some para todo mundo.
+    escondeNoFim: true,
+    Icone: MenuCheckin,
+  },
   // A volta para casa. So aparece no menu quando o checkout abre (dia do
   // evento, a partir da hora configurada no backend); antes disso nao ha o que
   // conferir. A administracao geral ve sempre. A rota existe o tempo todo.
@@ -69,6 +76,7 @@ export const ITENS_MENU = [
     rotulo: "Check-out",
     permissao: "fazer_checkin",
     soComCheckoutAberto: true,
+    escondeNoFim: true,
     Icone: MenuCheckout,
   },
   // So a coordenacao geral do evento e a administracao geral: e dado de
@@ -187,6 +195,7 @@ export function alcanca(item, pode, sessao = {}) {
   if (item.soComCheckoutAberto && !sessao.usuario?.admin_geral && !sessao.checkoutAberto) {
     return false;
   }
+  if (item.escondeNoFim && sessao.eventoFinalizado) return false;
   // A programacao: depois do evento, so a coordenacao geral e a administracao.
   if (
     item.escondeDepoisDoEvento &&

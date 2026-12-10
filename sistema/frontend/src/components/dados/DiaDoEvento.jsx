@@ -10,8 +10,8 @@ const A_CADA = 60 * 1000;
  *  check-in; na volta, anda ate a casinha conforme fazem check-out.
  *
  *  Por dia: no sabado so as criancas de sabado, no domingo zera (quem decide
- *  o dia e o backend). So aparece depois do primeiro check-in ou falta do
- *  dia. Atualiza sozinho a cada minuto. */
+ *  o dia e o backend). So aparece no proprio dia, depois do primeiro check-in
+ *  ou falta. Atualiza sozinho a cada minuto. */
 export default function DiaDoEvento({ edicaoId }) {
   const [r, definirR] = useState(null);
 
@@ -34,14 +34,15 @@ export default function DiaDoEvento({ edicaoId }) {
     };
   }, [edicaoId]);
 
-  if (!r || !r.dia_data || (r.checkin === 0 && r.faltas === 0)) return null;
+  // So no proprio dia: virou a meia-noite, o cartao some.
+  if (!r || !r.hoje || (r.checkin === 0 && r.faltas === 0)) return null;
 
   const dia = rotuloDia(r.dia_data, r.dia_descricao);
 
   return (
     <section className="dia-evento" aria-label={`Check-in e check-out de ${dia}`}>
       <div className="dia-evento__cabeca">
-        <h3 className="dia-evento__titulo">{r.hoje ? `Hoje · ${dia}` : dia}</h3>
+        <h3 className="dia-evento__titulo">{`Hoje · ${dia}`}</h3>
         {r.faltas > 0 && (
           <span className="dia-evento__faltas">
             {r.faltas} {r.faltas === 1 ? "falta" : "faltas"}
