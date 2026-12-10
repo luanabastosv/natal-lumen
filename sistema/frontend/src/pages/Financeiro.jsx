@@ -80,16 +80,12 @@ const NOVA_SAIDA = {
 };
 
 /* A cor de cada categoria de saida, presa a CATEGORIA e nunca ao valor: a
-   cor de "Alimentação" e a mesma em qualquer edicao. Sao as oito da paleta
-   categorica validada (CVD deltaE >= 8 entre vizinhas NESTA ordem), e as
-   fatias saem nesta ordem para as vizinhas serem sempre as validadas.
-
-   Quatorze categorias e oito cores: uma nona cor gerada seria indistinguivel.
-   As que sobram (as de menos gasto esperado) e as de texto livre de antes
-   da lista fechada ficam num cinza neutro — mas cada uma com a PROPRIA fatia
-   e o proprio nome na legenda, e nunca juntas num "demais". Amarelo, aqua e
-   rosa ficam abaixo de 3:1 sobre o branco: por isso nome e valor vao sempre
-   escritos na legenda. */
+   cor de "Alimentação" e a mesma em qualquer edicao. As oito primeiras sao as
+   da paleta categorica validada (CVD deltaE >= 8 entre vizinhas NESTA ordem);
+   as demais foram escolhidas para nao repetir nenhuma. Categoria nova ganha
+   uma cor propria aqui. So "Outros" e as de texto livre de antes da lista
+   fechada ficam num cinza neutro. Com tantas cores, nome e valor vao sempre
+   escritos na legenda: a cor sozinha nao identifica. */
 const COR_SAIDA = [
   ["Estrutura - cestas", "#2a78d6"],
   ["Estrutura - festa", "#eb6834"],
@@ -99,6 +95,12 @@ const COR_SAIDA = [
   ["Comissários", "#008300"],
   ["Ser Feliz", "#4a3aa7"],
   ["Intercessão", "#e34948"],
+  ["Peça", "#8e2c6b"],
+  ["Música", "#12a5c4"],
+  ["Programação", "#8b5a2b"],
+  ["Material gráfico", "#8fae1b"],
+  ["Comunicação/Marketing", "#c04fd8"],
+  ["Produtos lojinha", "#12306b"],
 ];
 const COR_NEUTRA = "#8a8984";
 
