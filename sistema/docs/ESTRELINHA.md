@@ -219,6 +219,27 @@ sorrisômetro".
   `app/recursos/sorrisometro/`, e o desenho em `app/servicos/sorrisometro.py`.
   Para trocar a arte no ano que vem, veja `scripts/sorrisometro/README.md`.
 
+## Sorrisômetro da festa
+
+- É o único que a Estrelinha manda desde 11/12/2026; o de cada edição está
+  desligado (`SORRISOMETRO_POR_EDICAO` em `app/routers/estrelinha.py`).
+- **Ferramenta:** `gerar_sorrisometro_festa`, sem argumentos. Por enquanto só o
+  feed (a arte do Canva); o stories vai ter desenho próprio.
+- **O que conta:** todas as edições do ano juntas. O termômetro mostra as festas
+  pagas, de **3000**; cada linha mostra as crianças ativas sem festa paga na
+  cidade. Fortaleza junta a geral e os adolescentes.
+- **Cidades:** são as nove linhas da lista (as oito da arte mais Sobral),
+  achadas pelo nome da cidade no cadastro (África também por "Guiné" ou
+  "Bissau"). Enquanto a cidade não tem nenhuma criança no sistema, vale o número
+  previsto (`PREVISTAS`, em `app/servicos/sorrisometro_festa.py`). Cidade sem
+  linha na arte conta no termômetro e vem em `cidades_fora_da_arte`.
+- **Fecha 3000:** a diferença para 3000 vai para o número de Fortaleza, só na
+  arte.
+- **Etiqueta:** sobe com a barra; na altura das estrelas do mapa fica mais
+  estreita e, passando o título da lista (perto de 1250), vai para a direita.
+- **A arte:** `app/recursos/sorrisometro_festa/`, recortada por
+  `scripts/sorrisometro/preparar_festa.py`.
+
 ---
 
 ## Usar no Claude

@@ -18,6 +18,7 @@ from sqlalchemy import delete, select
 from app.config import config
 from app.database import SessionLocal
 from app.main import app
+from app.routers import estrelinha
 from app.models import Apadrinhamento, Cidade, Crianca, DiaEvento, Edicao, Instituicao, Padrinho, Pagamento
 
 MARCA = "ZZ_ESTRELA"
@@ -104,8 +105,8 @@ def main() -> None:
                              json={"jsonrpc": "2.0", "method": "notifications/initialized"})
         confere("notificacao recebe 202 sem corpo", notif.status_code == 202)
         nomes = [t["name"] for t in rpc(cliente, "tools/list").json()["result"]["tools"]]
-        confere("tools/list tem ver_estrutura, consultar e gerar_sorrisometro",
-                nomes == ["ver_estrutura", "consultar", "gerar_sorrisometro"], str(nomes))
+        confere("tools/list tem ver_estrutura, consultar e so o sorrisometro da festa",
+                nomes == ["ver_estrutura", "consultar", "gerar_sorrisometro_festa"], str(nomes))
 
         print("Respostas")
         erro, estrutura = ferramenta(cliente, "ver_estrutura")
@@ -133,6 +134,9 @@ def main() -> None:
         confere("aceita ::date, %, fuso e ; no fim", not erro and linhas == [{"n": 1}], str(linhas))
 
         print("Sorrisometro")
+        erro, _ = ferramenta(cliente, "gerar_sorrisometro", {"edicao_id": ed, "formato": "feed", "fundo": "azul"})
+        confere("o sorrisometro por edicao esta desligado", erro)
+        estrelinha.SORRISOMETRO_POR_EDICAO = True     # o codigo continua testado
         # Mesma regra do painel: so conta o que foi pago, inclusive de crianca
         # que desistiu depois. cesta = C0 (paga) + C2 (paga, desistiu) = 2;
         # festa = C1 (paga) = 1; a cesta prometida de C1 nao entra.
@@ -193,6 +197,37 @@ def main() -> None:
         erro, dados = ferramenta(cliente, "gerar_sorrisometro", {"edicao_id": ed, "formato": "feed", "fundo": "azul"})
         confere("todas com cesta: arte com a tag, numero real mantido",
                 not erro and dados["cesta_completa"] is True and dados["cesta"] == 3, str(dados))
+
+        print("Sorrisometro da festa")
+        from app.servicos import sorrisometro_festa as sf
+        linhas, fora = sf.por_linha([
+            {"cidade": "Fortaleza", "criancas": 10, "faltam": 4},
+            {"cidade": "Guiné-Bissau", "criancas": 5, "faltam": 0},
+            {"cidade": "Natal", "criancas": 0, "faltam": 0},
+            {"cidade": "Caucaia", "criancas": 3, "faltam": 3},
+        ])
+        faltam = {l["cidade"]: l["faltam"] for l in linhas}
+        confere("por cidade: Fortaleza, Africa, prevista e fora da arte",
+                (faltam["Fortaleza"], faltam["África"], faltam["Natal"], faltam["Sobral"], fora)
+                == (4, 0, 183, 130, ["Caucaia"]),
+                f"{faltam} {fora}")
+        planos = [1025, 130, 50, 100, 183, 130, 296, 120, 400]
+        cheias = [{"cidade": n, "criancas": f, "faltam": f} for (n, _, _), f in zip(sf.CIDADES, planos)]
+        na_arte, ajuste = sf.fechar_em_total(545, cheias)
+        confere("a arte fecha 3000 ajustando so Fortaleza",
+                (na_arte[0]["faltam"], ajuste, cheias[0]["faltam"]) == (1046, 21, 1025)
+                and 545 + sum(l["faltam"] for l in na_arte) == 3000, f"{ajuste}")
+        sem = sf.por_linha([])[0]
+        confere("sem Fortaleza no sistema, nada se ajusta", sf.fechar_em_total(545, sem) == (sem, 0))
+        r = rpc(cliente, "tools/call", {"name": "gerar_sorrisometro_festa", "arguments": {}})
+        res = r.json()["result"]
+        dados = json.loads(res["content"][0]["text"])
+        confere("festa: uma arte de feed, com previa", not res["isError"] and len(dados["artes"]) == 1
+                and len(res["content"]) == 2, str(dados))
+        for arte in dados.get("artes", []):
+            png = cliente.get(arte["link"].split(config.root_path, 1)[-1])
+            tam = Image.open(BytesIO(png.content)).size if png.status_code == 200 else None
+            confere("festa: o link abre o PNG", tam == (2160, 3055), f"{png.status_code} {tam}")
 
         print("Ataques")
         for d, sql in [

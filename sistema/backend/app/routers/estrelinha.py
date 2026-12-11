@@ -42,7 +42,7 @@ from sqlalchemy import create_engine
 from starlette.concurrency import run_in_threadpool
 
 from app.config import config
-from app.servicos import shopify, sorrisometro
+from app.servicos import shopify, sorrisometro, sorrisometro_festa
 
 router = APIRouter(prefix="/estrelinha", tags=["estrelinha"], include_in_schema=False)
 
@@ -86,25 +86,20 @@ Como consultar:
 - Senhas e tokens de acesso nao estao nas views, e isso e de proposito.
 
 SORRISOMETRO (arte de progresso para o Instagram):
-- Quando pedirem o sorrisometro, ANTES de gerar pergunte, numa mensagem so:
-  o formato (feed, stories ou os dois) e o fundo (azul, amarelo ou os dois).
-  Se tiver botoes de resposta rapida, use. So pule a pergunta se a pessoa ja
-  disse as duas coisas no pedido.
-- Depois use `gerar_sorrisometro`. Ela mesma conta os apadrinhamentos de cesta
-  e de festa ao vivo, pela mesma regra do painel do sistema (os pagos, inclusive
-  de criancas que desistiram depois), sobre um total fixo de 1500, e desenha
-  feed (1080x1350) e/ou stories (1080x1920).
-- A ferramenta devolve cada arte inteira como imagem (1080 px), na ordem da
-  lista `artes`. Se voce consegue enviar arquivos para a pessoa, envie as
-  imagens como arquivo. Sempre responda tambem com os numeros (cesta e festa) e
-  os links, um por linha, dizendo formato e fundo de cada um. O link e o PNG em
-  alta resolucao (2160 px, sem perda), o melhor para postar; e publico e vale
-  60 dias.
-- Se vier cesta_completa = true, toda crianca ja tem padrinho de cesta: a arte
-  enche a faixa da cesta ate o topo e mostra a tag "1500! alcancamos todos os
-  apadrinhamentos de cesta", mesmo que o numero real seja menor. Comemore e
-  diga tambem o numero real de cestas.
-- So mude o total se a pessoa pedir outro numero.
+- Quando pedirem o sorrisometro, use `gerar_sorrisometro_festa`, direto, sem
+  perguntar formato nem fundo. E o unico: o sorrisometro de cada edicao (cesta
+  e festa) nao e mais enviado. Ele junta o apadrinhamento da FESTA de todas as
+  edicoes do ano, de 3000.
+- A ferramenta devolve a arte como imagem. Se voce consegue enviar arquivos,
+  envie a imagem como arquivo. Responda tambem com o total de festas, quantas
+  criancas faltam em cada cidade e o link (PNG em alta, publico, vale 60 dias).
+- Por enquanto so existe o formato de feed. Se pedirem stories, diga que ainda
+  nao esta disponivel.
+- Linha com previsto = true ainda nao tem criancas no sistema: o numero e o
+  previsto pela coordenacao, diga isso. Se vier cidades_fora_da_arte, avise.
+- A arte fecha 3000: o numero de Fortaleza NA ARTE e ajustado para festas +
+  lista darem 3000 (fortaleza_na_arte). Na conversa, faltam_por_cidade e o
+  numero real; se somado_a_fortaleza_na_arte nao for zero, diga os dois.
 """
 
 INSTRUCOES_LOJA = """
@@ -156,6 +151,10 @@ FERRAMENTAS = [
     },
 ]
 
+# Desde 11/12/2026 a Estrelinha so manda o sorrisometro da festa (pedido da
+# coordenacao). O de cada edicao continua no codigo, desligado.
+SORRISOMETRO_POR_EDICAO = False
+
 FERRAMENTA_SORRISOMETRO = {
     "name": "gerar_sorrisometro",
     "description": (
@@ -180,6 +179,18 @@ FERRAMENTA_SORRISOMETRO = {
     "annotations": {"readOnlyHint": True},
 }
 
+FERRAMENTA_SORRISOMETRO_FESTA = {
+    "name": "gerar_sorrisometro_festa",
+    "description": (
+        "Gera o sorrisometro (arte de feed): um so para todas as edicoes do ano, "
+        "com o total de festas apadrinhadas (de 3000) e quantas criancas faltam em "
+        "cada cidade (Fortaleza junta a geral e os adolescentes). Nao precisa "
+        "perguntar nada antes."
+    ),
+    "inputSchema": {"type": "object", "properties": {}},
+    "annotations": {"readOnlyHint": True},
+}
+
 FERRAMENTA_LOJA = {
     "name": "consultar_loja",
     "description": (
@@ -201,7 +212,8 @@ FERRAMENTA_LOJA = {
 
 
 def _ferramentas() -> list[dict[str, Any]]:
-    return FERRAMENTAS + [FERRAMENTA_SORRISOMETRO] + ([FERRAMENTA_LOJA] if shopify.configurado() else [])
+    por_edicao = [FERRAMENTA_SORRISOMETRO] if SORRISOMETRO_POR_EDICAO else []
+    return FERRAMENTAS + por_edicao + [FERRAMENTA_SORRISOMETRO_FESTA] + ([FERRAMENTA_LOJA] if shopify.configurado() else [])
 
 
 def _instrucoes() -> str:
@@ -276,6 +288,27 @@ from ed
 """
 
 
+# O sorrisometro da festa e um so para o ano inteiro (ver
+# servicos/sorrisometro_festa.py). Mesma regra de pagos do painel; "faltam" sao
+# as criancas ativas ainda sem festa paga.
+CONTAGEM_FESTA = """
+select ci.nome as cidade,
+  count(c.id) filter (where c.desistiu_em is null) as criancas,
+  count(c.id) filter (where c.desistiu_em is null and p.pagas = 0) as faltam,
+  coalesce(sum(p.pagas), 0)::int as festa
+from edicoes e
+join cidades ci on ci.id = e.cidade_id
+left join criancas c on c.edicao_id = e.id
+left join lateral (
+  select count(*) as pagas from apadrinhamentos a
+  where a.crianca_id = c.id and a.tipo = 'festa' and a.pagamento_id is not null
+) p on true
+where e.ano = extract(year from now() at time zone 'America/Fortaleza')::int
+group by ci.nome
+order by ci.nome
+"""
+
+
 # Endereco de quem chamou (https://acesso.natallumen.com), para o link sair
 # completo mesmo sem URL_PUBLICA no .env. Preenchido em mcp(), a cada pedido.
 _endereco: ContextVar[str] = ContextVar("endereco", default="")
@@ -341,6 +374,33 @@ def _gerar_sorrisometro(argumentos: dict[str, Any]) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": corpo}, *previas], "isError": False}
 
 
+def _previa(img) -> dict[str, Any]:
+    buf = BytesIO()
+    img.save(buf, "JPEG", quality=95, subsampling=0)
+    return {"type": "image", "mimeType": "image/jpeg", "data": base64.b64encode(buf.getvalue()).decode()}
+
+
+def _gerar_sorrisometro_festa() -> dict[str, Any]:
+    cidades = _rodar(CONTAGEM_FESTA)
+    linhas, fora = sorrisometro_festa.por_linha(cidades)
+    festa = sum(int(c["festa"]) for c in cidades)
+    na_arte, ajuste = sorrisometro_festa.fechar_em_total(festa, linhas)
+
+    sorrisometro.limpar_antigos()
+    alta = sorrisometro_festa.desenhar(festa, na_arte)
+    nome = sorrisometro.salvar(alta, "cartaz", "azul")
+    artes = [{"formato": "feed", "link": _url_publica(nome)}]
+    previas = [_previa(alta.resize((1080, round(alta.height * 1080 / alta.width)), Image.LANCZOS))]
+    dados = {
+        "festas_apadrinhadas": festa, "meta": sorrisometro_festa.TOTAL,
+        "faltam_por_cidade": linhas,
+        "fortaleza_na_arte": na_arte[0]["faltam"], "somado_a_fortaleza_na_arte": ajuste,
+        "cidades_fora_da_arte": fora, "artes": artes,
+    }
+    corpo = json.dumps(dados, ensure_ascii=False, default=str)
+    return {"content": [{"type": "text", "text": corpo}, *previas], "isError": False}
+
+
 def _texto(dados: Any, erro: bool = False) -> dict[str, Any]:
     corpo = json.dumps(dados, ensure_ascii=False, default=str)
     return {"content": [{"type": "text", "text": corpo}], "isError": erro}
@@ -352,8 +412,10 @@ def _chamar_ferramenta(nome: str, argumentos: dict[str, Any]) -> dict[str, Any]:
             return _texto(_ver_estrutura())
         if nome == "consultar":
             return _texto(_consultar(str(argumentos.get("sql", ""))))
-        if nome == "gerar_sorrisometro":
+        if nome == "gerar_sorrisometro" and SORRISOMETRO_POR_EDICAO:
             return _gerar_sorrisometro(argumentos)
+        if nome == "gerar_sorrisometro_festa":
+            return _gerar_sorrisometro_festa()
         if nome == "consultar_loja" and shopify.configurado():
             variaveis = argumentos.get("variaveis")
             return _texto(shopify.consultar(

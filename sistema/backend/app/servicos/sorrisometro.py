@@ -326,7 +326,7 @@ def desenhar(cesta: int, festa: int, total: int, formato: str, fundo: str, escal
 # aleatorios (ninguem adivinha) e a rota so aceita nomes no formato abaixo.
 
 DIAS_GUARDADOS = 60
-NOME_VALIDO = re.compile(r"^\d{4}-\d{2}-\d{2}-(feed|stories)-(azul|amarelo)-[A-Za-z0-9_-]{16}\.png$")
+NOME_VALIDO = re.compile(r"^\d{4}-\d{2}-\d{2}-(feed|stories|cartaz)-(azul|amarelo)-[A-Za-z0-9_-]{16}\.png$")
 
 
 def pasta():
