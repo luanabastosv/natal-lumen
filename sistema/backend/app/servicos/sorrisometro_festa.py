@@ -15,7 +15,7 @@ import os
 import unicodedata
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
 from app.servicos import sorrisometro
 
@@ -110,49 +110,15 @@ def texto_da_linha(faltam: int | None) -> str:
     return "1 criança" if faltam == 1 else f"{faltam} crianças"
 
 
-def _sem_linha(rgb: np.ndarray, alfa: np.ndarray) -> np.ndarray:
-    """Apaga a linha do meio do termometro: no trecho reto entra o papel ao
-    lado; nas duas pontas, os arcos sao redesenhados acompanhando a curva."""
-    alto, largo = alfa.shape
-    meio = largo // 2
-    faixa = range(meio - 48, meio + 48)
-    peso = np.clip((48 - np.abs(np.arange(largo) - meio)) / 12, 0, 1)[None, :, None]
-    saida = rgb * (1 - peso) + np.roll(rgb, -100, axis=1) * peso
-
-    def arco(x, de_baixo):   # linha onde comeca o arco de dentro, na coluna x
-        escuro = np.where((rgb[:, x].mean(1) < 150) & (alfa[:, x] > 200))[0]
-        riscos = np.split(escuro, np.where(np.diff(escuro) > 3)[0] + 1)
-        return riscos[-2].mean() if de_baixo else riscos[1].mean()
-
-    vizinhas = [x for d in range(60, 160, 10) for x in (meio - d, meio + d)]
-    ref = meio - 60
-    for de_baixo in (False, True):
-        curva = np.polyfit(vizinhas, [arco(x, de_baixo) for x in vizinhas], 2)
-        # a ponta inteira (os dois arcos), da borda ate um pouco depois do arco de dentro
-        fim = int(arco(ref, de_baixo))
-        linhas = np.arange(fim - 45, alto) if de_baixo else np.arange(0, fim + 45)
-        for x in faixa:
-            desvio = np.polyval(curva, x) - np.polyval(curva, ref)
-            nova = np.stack([np.interp(linhas - desvio, np.arange(alto), rgb[:, ref, c]) for c in range(3)], 1)
-            w = peso[0, x, 0]
-            saida[linhas, x] = rgb[linhas, x] * (1 - w) + nova * w
-    return saida
-
-
-def _termometro(base: Image.Image, festa: int, f: float) -> float:
+def _termometro(base: Image.Image, festa: int, t: "Tela") -> float:
     """Cola o termometro do outro sorrisometro, sem a linha do meio, cheio de
-    amarelo do mesmo jeito. Devolve o nivel, em coordenadas da arte."""
-    arr = np.array(Image.open(f"{sorrisometro.ASSETS}/barra.png").convert("RGBA")).astype(np.float32)
+    amarelo do mesmo jeito. Devolve o nivel, em coordenadas do feed."""
+    # a barra ja sem a linha e o miolo vem prontos do preparar_festa.py: fazer
+    # isso a cada pedido levava mais de 30 s e derrubava o worker da API (502)
+    arr = np.array(Image.open(f"{ASSETS}/termometro.png").convert("RGBA")).astype(np.float32)
     rgb = arr[..., :3].copy()
-    alto, largo = arr.shape[:2]
-
-    rgb = _sem_linha(rgb, arr[..., 3])
-
-    # miolo: as duas faixas do outro, emendadas por cima de onde era a linha
-    m = np.maximum(*(sorrisometro.mascara(f"{sorrisometro.ASSETS}/faixa_{n}.png") for n in ("festa", "cesta")))
-    junta = Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(41)).filter(ImageFilter.MinFilter(41))
-    ponte = np.abs(np.arange(largo) - largo // 2) < 60
-    m[:, ponte] = np.array(junta).astype(np.float32)[:, ponte] / 255
+    alto = arr.shape[0]
+    m = np.array(Image.open(f"{ASSETS}/miolo.png").convert("L")).astype(np.float32) / 255
 
     y = sorrisometro.nivel(m, festa, TOTAL)
     if festa > 0:
@@ -161,27 +127,27 @@ def _termometro(base: Image.Image, festa: int, f: float) -> float:
 
     x0, y0, x1, y1 = CAIXA_TERMOMETRO
     barra = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA")
-    barra = barra.resize((round((x1 - x0) * f), round((y1 - y0) * f)), Image.LANCZOS)
-    base.paste(barra, (round(x0 * f), round(y0 * f)), barra)
+    barra = barra.resize((t.p(x1 - x0), t.p(y1 - y0)), Image.LANCZOS)
+    base.paste(barra, (t.x(x0), t.y(y0)), barra)
     return y0 + y * (y1 - y0) / alto
 
 
 # A etiqueta sobe com a barra e muda de jeito para nao cobrir o mapa nem o
-# titulo da lista. Alturas na arte (o nivel sobe quando o numero cresce):
-NIVEL_ESTRELAS = 3665   # dai para cima, a etiqueta larga cobriria Joao Pessoa e Natal
-NIVEL_DIREITA = 3375    # dai para cima, o lado direito ja esta livre do titulo
+# titulo da lista. Alturas no feed (o nivel sobe quando o numero cresce).
+NIVEL_ESTRELAS = 3665   # feed: dai para cima, a etiqueta larga cobriria Joao Pessoa e Natal
+NIVEL_DIREITA = 3375    # feed: dai para cima, o lado direito ja esta livre do titulo
+NIVEL_DIREITA_STORIES = 3320   # stories: a lista fica embaixo, vai direto para a direita
 
 
-def _etiqueta(img: Image.Image, festa: int, nivel: float, f: float) -> None:
+def _etiqueta(img: Image.Image, festa: int, nivel: float, t: "Tela", stories: bool) -> None:
     """O papel com o numero e o traco no nivel.
 
-    Embaixo fica a esquerda. Quando chega na altura das estrelas, encolhe para
-    caber entre elas e o termometro; passando o titulo da lista, vai para o
-    lado direito (espelhado).
+    Embaixo fica a esquerda; na altura das estrelas vai para o lado direito
+    (espelhado). No feed, enquanto o titulo da lista ocupa a direita, antes
+    disso ela encolhe para caber entre as estrelas e o termometro.
     """
-    p = lambda v: round(v * f)
-    direita = nivel <= NIVEL_DIREITA
-    estreita = not direita and nivel <= NIVEL_ESTRELAS
+    direita = nivel <= (NIVEL_DIREITA_STORIES if stories else NIVEL_DIREITA)
+    estreita = not stories and not direita and nivel <= NIVEL_ESTRELAS
 
     etq = Image.open(f"{ASSETS}/etiqueta.png").convert("RGBA")
     # um pouco maior que o papel da arte, para o numero respirar
@@ -195,48 +161,75 @@ def _etiqueta(img: Image.Image, festa: int, nivel: float, f: float) -> None:
         traco = [espelho - traco[1], espelho - traco[0]]
         numero_x = espelho - numero_x
 
-    etq = etq.resize((p(dir_ - esq), p(alto)), Image.LANCZOS)
-    img.alpha_composite(etq, (p(esq), p(nivel - 15 - alto / 2)))
+    etq = etq.resize((t.p(dir_ - esq), t.p(alto)), Image.LANCZOS)
+    img.alpha_composite(etq, (t.x(esq), t.y(nivel - 15 - alto / 2)))
     d = ImageDraw.Draw(img)
-    d.line([(p(traco[0]), p(nivel)), (p(traco[1]), p(nivel))], fill=NAVY, width=p(30))
+    d.line([(t.x(traco[0]), t.y(nivel)), (t.x(traco[1]), t.y(nivel))], fill=NAVY, width=t.p(30))
     for x in traco:
-        d.ellipse([p(x - 15), p(nivel - 15), p(x + 15), p(nivel + 15)], fill=NAVY)
+        d.ellipse([t.x(x - 15), t.y(nivel - 15), t.x(x + 15), t.y(nivel + 15)], fill=NAVY)
     # a fonte e o negrito (contorno da mesma cor) do outro sorrisometro
-    fonte = ImageFont.truetype(NUMERO, p(tamanho))
-    d.text((p(numero_x), p(nivel - 8)), str(festa), font=fonte, fill=NAVY, anchor="mm",
-           stroke_width=max(1, round(p(tamanho) * 0.015)), stroke_fill=NAVY)
+    fonte = ImageFont.truetype(NUMERO, t.p(tamanho))
+    d.text((t.x(numero_x), t.y(nivel - 8)), str(festa), font=fonte, fill=NAVY, anchor="mm",
+           stroke_width=max(1, round(t.p(tamanho) * 0.015)), stroke_fill=NAVY)
 
 
-def desenhar(festa: int, linhas: list[dict], largura: int = 2160) -> Image.Image:
-    """A arte pronta, na proporcao do Canva. `largura` em pixels."""
-    base = Image.open(f"{ASSETS}/base.jpg").convert("RGB")
-    f = base.width / LARGURA_ARTE
-    p = lambda v: round(v * f)
-
-    # termometro: por cima do desenhado na arte, no mesmo lugar
-    nivel = _termometro(base, festa, f)
-    img = base.convert("RGBA")
-
-    _etiqueta(img, festa, nivel, f)
-
+def _lista(img: Image.Image, linhas: list[dict], t: "Tela", caixas: list[tuple]) -> None:
+    """As linhas "estrela, cidade, caixa". `caixas`: canto de cada caixa azul,
+    nas coordenadas de `t`; o resto da linha e medido a partir dele."""
     d = ImageDraw.Draw(img)
-    # lista das cidades
-    negrito = ImageFont.truetype(LISTA_NUMERO, p(82))
-    regular = ImageFont.truetype(LISTA_PALAVRA, p(82))
-    for i, (linha, (_, _, recorte)) in enumerate(zip(linhas, CIDADES)):
-        topo = LISTA_TOPO + i * LISTA_PASSO
+    negrito = ImageFont.truetype(LISTA_NUMERO, t.p(82))
+    regular = ImageFont.truetype(LISTA_PALAVRA, t.p(82))
+    for linha, (_, _, recorte), (cx, topo) in zip(linhas, CIDADES, caixas):
         nome = Image.open(f"{ASSETS}/linha-{recorte}.png").convert("RGBA")
-        img.alpha_composite(nome.resize((p(nome.width), p(nome.height)), Image.LANCZOS), (p(2420), p(topo - 12)))
-        d.rectangle([p(3166), p(topo), p(3750), p(topo + 115)], fill=CAIXA_AZUL)
-        x = p(3194)
+        img.alpha_composite(nome.resize((t.p(nome.width), t.p(nome.height)), Image.LANCZOS),
+                            (t.x(cx - 746), t.y(topo - 12)))
+        d.rectangle([t.x(cx), t.y(topo), t.x(cx + 584), t.y(topo + 115)], fill=CAIXA_AZUL)
+        x = t.x(cx + 28)
         numero, _, palavra = texto_da_linha(linha["faltam"]).partition(" ")
         if not numero.isdigit():                    # "em breve", "completo!"
             numero, palavra = "", texto_da_linha(linha["faltam"])
         for trecho, fonte in ((numero and numero + " ", negrito), (palavra, regular)):
-            d.text((x, p(topo + 86)), trecho, font=fonte, fill=(255, 255, 255, 255), anchor="ls")
+            d.text((x, t.y(topo + 86)), trecho, font=fonte, fill=(255, 255, 255, 255), anchor="ls")
             x += d.textlength(trecho, font=fonte)
 
-    img = img.convert("RGB")
-    if largura != img.width:
-        img = img.resize((largura, round(img.height * largura / img.width)), Image.LANCZOS)
-    return img
+
+class Tela:
+    """Leva coordenadas do feed para pixels: escala e deslocamento."""
+
+    def __init__(self, k: float, dx: float = 0, dy: float = 0):
+        self.k, self.dx, self.dy = k, dx, dy
+
+    def p(self, v: float) -> int:
+        return round(v * self.k)
+
+    def x(self, v: float) -> int:
+        return round(v * self.k + self.dx)
+
+    def y(self, v: float) -> int:
+        return round(v * self.k + self.dy)
+
+
+def desenhar(festa: int, linhas: list[dict], formato: str = "feed") -> Image.Image:
+    """A arte pronta: feed (2160 x 3055, a proporcao do Canva) ou stories
+    (2160 x 3840)."""
+    stories = formato == "stories"
+    base = Image.open(f"{ASSETS}/base-stories.jpg" if stories else f"{ASSETS}/base.jpg").convert("RGB")
+    if stories:
+        # a arte do stories tem 2700 de largura. O termometro dela e o do feed
+        # menor e mais para cima; a lista fica embaixo, em duas colunas
+        f = base.width / 2700
+        k, ex, ey = 0.783, 1073, 1440        # onde comeca o termometro no stories
+        mapa = Tela(k * f, (ex - CAIXA_TERMOMETRO[0] * k) * f, (ey - CAIXA_TERMOMETRO[1] * k) * f)
+        lista = Tela(0.8206 * f)
+        caixas = [(x / 0.8206, (4082 + i * 126) / 0.8206)
+                  for x, n in ((800, 5), (2043, 4)) for i in range(n)]
+    else:
+        mapa = lista = Tela(base.width / LARGURA_ARTE)
+        caixas = [(3166, LISTA_TOPO + i * LISTA_PASSO) for i in range(len(CIDADES))]
+
+    # termometro: por cima do desenhado na arte, no mesmo lugar
+    nivel = _termometro(base, festa, mapa)
+    img = base.convert("RGBA")
+    _etiqueta(img, festa, nivel, mapa, stories)
+    _lista(img, linhas, lista, caixas)
+    return img.convert("RGB")

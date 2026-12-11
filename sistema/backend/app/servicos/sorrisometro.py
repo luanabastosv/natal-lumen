@@ -346,7 +346,7 @@ def salvar(img: Image.Image, formato: str, fundo: str) -> str:
     """Grava a arte (PNG, sem perda) e devolve o nome do arquivo."""
     hoje = datetime.now(ZoneInfo("America/Fortaleza")).strftime("%Y-%m-%d")
     nome = f"{hoje}-{formato}-{fundo}-{secrets.token_urlsafe(12)}.png"
-    img.save(pasta() / nome, optimize=True)
+    img.save(pasta() / nome)   # sem optimize: demorava segundos a mais
     return nome
 
 

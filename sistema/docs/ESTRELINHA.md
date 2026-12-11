@@ -223,8 +223,8 @@ sorrisômetro".
 
 - É o único que a Estrelinha manda desde 11/12/2026; o de cada edição está
   desligado (`SORRISOMETRO_POR_EDICAO` em `app/routers/estrelinha.py`).
-- **Ferramenta:** `gerar_sorrisometro_festa`, sem argumentos. Por enquanto só o
-  feed (a arte do Canva); o stories vai ter desenho próprio.
+- **Ferramenta:** `gerar_sorrisometro_festa`, com formato `feed`, `stories` ou
+  `todos`. Cada um tem a sua arte do Canva; no stories a lista fica embaixo.
 - **O que conta:** todas as edições do ano juntas. O termômetro mostra as festas
   pagas, de **3000**; cada linha mostra as crianças ativas sem festa paga na
   cidade. Fortaleza junta a geral e os adolescentes.

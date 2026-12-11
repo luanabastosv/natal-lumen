@@ -86,15 +86,14 @@ Como consultar:
 - Senhas e tokens de acesso nao estao nas views, e isso e de proposito.
 
 SORRISOMETRO (arte de progresso para o Instagram):
-- Quando pedirem o sorrisometro, use `gerar_sorrisometro_festa`, direto, sem
-  perguntar formato nem fundo. E o unico: o sorrisometro de cada edicao (cesta
+- Quando pedirem o sorrisometro, use `gerar_sorrisometro_festa`. Pergunte so o
+  formato (feed, stories ou os dois), se ainda nao disseram; nao ha escolha de
+  fundo. E o unico: o sorrisometro de cada edicao (cesta
   e festa) nao e mais enviado. Ele junta o apadrinhamento da FESTA de todas as
   edicoes do ano, de 3000.
 - A ferramenta devolve a arte como imagem. Se voce consegue enviar arquivos,
   envie a imagem como arquivo. Responda tambem com o total de festas, quantas
   criancas faltam em cada cidade e o link (PNG em alta, publico, vale 60 dias).
-- Por enquanto so existe o formato de feed. Se pedirem stories, diga que ainda
-  nao esta disponivel.
 - Linha com previsto = true ainda nao tem criancas no sistema: o numero e o
   previsto pela coordenacao, diga isso. Se vier cidades_fora_da_arte, avise.
 - A arte fecha 3000: o numero de Fortaleza NA ARTE e ajustado para festas +
@@ -182,12 +181,17 @@ FERRAMENTA_SORRISOMETRO = {
 FERRAMENTA_SORRISOMETRO_FESTA = {
     "name": "gerar_sorrisometro_festa",
     "description": (
-        "Gera o sorrisometro (arte de feed): um so para todas as edicoes do ano, "
+        "Gera o sorrisometro (feed, stories ou os dois): um so para todas as edicoes do ano, "
         "com o total de festas apadrinhadas (de 3000) e quantas criancas faltam em "
-        "cada cidade (Fortaleza junta a geral e os adolescentes). Nao precisa "
-        "perguntar nada antes."
+        "cada cidade (Fortaleza junta a geral e os adolescentes). Pergunte antes "
+        "o formato, se a pessoa nao disse."
     ),
-    "inputSchema": {"type": "object", "properties": {}},
+    "inputSchema": {
+        "type": "object",
+        "properties": {"formato": {"type": "string", "enum": ["feed", "stories", "todos"],
+                                   "description": "Escolhido pela pessoa; todos = os dois"}},
+        "required": ["formato"],
+    },
     "annotations": {"readOnlyHint": True},
 }
 
@@ -380,17 +384,22 @@ def _previa(img) -> dict[str, Any]:
     return {"type": "image", "mimeType": "image/jpeg", "data": base64.b64encode(buf.getvalue()).decode()}
 
 
-def _gerar_sorrisometro_festa() -> dict[str, Any]:
+def _gerar_sorrisometro_festa(argumentos: dict[str, Any]) -> dict[str, Any]:
+    formato = str(argumentos.get("formato") or "")
+    if formato not in ("feed", "stories", "todos"):
+        raise ValueError("Pergunte a pessoa o formato: feed, stories ou todos.")
     cidades = _rodar(CONTAGEM_FESTA)
     linhas, fora = sorrisometro_festa.por_linha(cidades)
     festa = sum(int(c["festa"]) for c in cidades)
     na_arte, ajuste = sorrisometro_festa.fechar_em_total(festa, linhas)
 
     sorrisometro.limpar_antigos()
-    alta = sorrisometro_festa.desenhar(festa, na_arte)
-    nome = sorrisometro.salvar(alta, "cartaz", "azul")
-    artes = [{"formato": "feed", "link": _url_publica(nome)}]
-    previas = [_previa(alta.resize((1080, round(alta.height * 1080 / alta.width)), Image.LANCZOS))]
+    artes, previas = [], []
+    for f in ("feed", "stories") if formato == "todos" else (formato,):
+        alta = sorrisometro_festa.desenhar(festa, na_arte, f)
+        nome = sorrisometro.salvar(alta, "cartaz" if f == "feed" else f, "azul")
+        artes.append({"formato": f, "link": _url_publica(nome)})
+        previas.append(_previa(alta.resize((1080, round(alta.height * 1080 / alta.width)), Image.LANCZOS)))
     dados = {
         "festas_apadrinhadas": festa, "meta": sorrisometro_festa.TOTAL,
         "faltam_por_cidade": linhas,
@@ -415,7 +424,7 @@ def _chamar_ferramenta(nome: str, argumentos: dict[str, Any]) -> dict[str, Any]:
         if nome == "gerar_sorrisometro" and SORRISOMETRO_POR_EDICAO:
             return _gerar_sorrisometro(argumentos)
         if nome == "gerar_sorrisometro_festa":
-            return _gerar_sorrisometro_festa()
+            return _gerar_sorrisometro_festa(argumentos)
         if nome == "consultar_loja" and shopify.configurado():
             variaveis = argumentos.get("variaveis")
             return _texto(shopify.consultar(

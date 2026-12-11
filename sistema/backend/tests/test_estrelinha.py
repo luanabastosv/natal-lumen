@@ -219,15 +219,17 @@ def main() -> None:
                 and 545 + sum(l["faltam"] for l in na_arte) == 3000, f"{ajuste}")
         sem = sf.por_linha([])[0]
         confere("sem Fortaleza no sistema, nada se ajusta", sf.fechar_em_total(545, sem) == (sem, 0))
-        r = rpc(cliente, "tools/call", {"name": "gerar_sorrisometro_festa", "arguments": {}})
+        r = rpc(cliente, "tools/call", {"name": "gerar_sorrisometro_festa", "arguments": {"formato": "todos"}})
         res = r.json()["result"]
         dados = json.loads(res["content"][0]["text"])
-        confere("festa: uma arte de feed, com previa", not res["isError"] and len(dados["artes"]) == 1
-                and len(res["content"]) == 2, str(dados))
-        for arte in dados.get("artes", []):
+        confere("festa: feed e stories, com previas", not res["isError"] and len(dados["artes"]) == 2
+                and len(res["content"]) == 3, str(dados))
+        for arte, tamanho in zip(dados.get("artes", []), ((2160, 3055), (2160, 3840))):
             png = cliente.get(arte["link"].split(config.root_path, 1)[-1])
             tam = Image.open(BytesIO(png.content)).size if png.status_code == 200 else None
-            confere("festa: o link abre o PNG", tam == (2160, 3055), f"{png.status_code} {tam}")
+            confere(f"festa: o link do {arte['formato']} abre", tam == tamanho, f"{png.status_code} {tam}")
+        erro, _ = ferramenta(cliente, "gerar_sorrisometro_festa", {})
+        confere("festa: sem formato pede para perguntar", erro)
 
         print("Ataques")
         for d, sql in [
