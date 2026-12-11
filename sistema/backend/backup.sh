@@ -65,7 +65,8 @@ esac
 
 if [ -d "$PASTA" ] && [ -n "$(ls -A "$PASTA" 2>/dev/null)" ]; then
   echo "==> Cartoes e comprovantes"
-  tar -czf "$DESTINO/arquivos_$QUANDO.tar.gz" -C "$(dirname "$PASTA")" "$(basename "$PASTA")"
+  # o sorrisometro fica de fora: e arte gerada, a Estrelinha refaz quando pedem
+  tar -czf "$DESTINO/arquivos_$QUANDO.tar.gz" --exclude="$(basename "$PASTA")/sorrisometro" -C "$(dirname "$PASTA")" "$(basename "$PASTA")"
 else
   echo "==> Sem imagens ainda, nada a guardar"
 fi
@@ -116,13 +117,15 @@ if [ -x "$AQUI/.venv/bin/python" ] && [ -f "$AQUI/gerar_planilha.py" ]; then
 fi
 
 # ------------------------------------------------------------------- limpeza
-# Sem isto o disco enche sozinho: sao ~4 MB por dia, e ninguem visita essa
-# pasta ate o dia em que precisa dela. Guarda os 14 ultimos de cada tipo — o
-# suficiente para perceber um estrago que passou despercebido por uma semana.
+# Sem isto o disco enche sozinho. O banco e pequeno (poucos MB) e guarda 14; a
+# copia dos arquivos passou de 3 GB em dezembro/2026, e 14 delas encheram o
+# disco do servidor. Dessas ficam 3 aqui; as demais continuam no Drive.
 GUARDAR="${GUARDAR:-14}"
-for TIPO in "natal-lumen_*.dump" "arquivos_*.tar.gz"; do
+GUARDAR_ARQUIVOS="${GUARDAR_ARQUIVOS:-3}"
+for PAR in "natal-lumen_*.dump $GUARDAR" "arquivos_*.tar.gz $GUARDAR_ARQUIVOS"; do
+  read -r TIPO QUANTOS <<<"$PAR"
   # shellcheck disable=SC2086
-  ls -1t $DESTINO/$TIPO 2>/dev/null | tail -n +$((GUARDAR + 1)) | while read -r VELHO; do
+  ls -1t "$DESTINO"/$TIPO 2>/dev/null | tail -n +$((QUANTOS + 1)) | while read -r VELHO; do
     rm -f "$VELHO" && echo "    removido antigo: $(basename "$VELHO")"
   done
 done
