@@ -104,7 +104,7 @@ def main() -> None:
         nomes = [t["name"] for t in rpc(cliente, "tools/list")["tools"]]
         confere("consultar_loja nao aparece", "consultar_loja" not in nomes, str(nomes))
         ini = rpc(cliente, "initialize", {"protocolVersion": "2025-06-18"})
-        confere("instrucoes nao falam da loja", "LOJINHA" not in ini["instructions"])
+        confere("instrucoes nao falam da ferramenta da loja", "consultar_loja" not in ini["instructions"])
         r = rpc(cliente, "tools/call", {"name": "consultar_loja", "arguments": {"graphql": "{shop{name}}"}})
         confere("chamar mesmo assim da erro", r["isError"])
         confere("e nada saiu para o Shopify", not falso.consultas and not falso.pedidos_de_token)

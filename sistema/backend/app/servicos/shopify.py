@@ -165,11 +165,17 @@ def _postar(documento: str, variaveis: dict[str, Any] | None, token: str) -> htt
         raise ErroShopify(f"Nao consegui falar com o Shopify agora: {erro}") from erro
 
 
-def consultar(documento: str, variaveis: dict[str, Any] | None = None) -> dict[str, Any]:
+def consultar(
+    documento: str,
+    variaveis: dict[str, Any] | None = None,
+    *,
+    limite: int | None = MAX_CARACTERES,
+) -> dict[str, Any]:
     """Roda uma consulta GraphQL so de leitura na Admin API da loja.
 
     Devolve `data` e, se houver, `errors` do Shopify: o Claude le o erro
     (campo errado, ACCESS_DENIED, parseErrors do ShopifyQL) e corrige.
+    `limite` e para o Claude; o arquivo da lojinha passa None.
     """
     if not configurado():
         raise ErroShopify(
@@ -189,7 +195,7 @@ def consultar(documento: str, variaveis: dict[str, Any] | None = None) -> dict[s
 
     corpo = resposta.json()
     resultado = {k: corpo[k] for k in ("data", "errors") if corpo.get(k) is not None}
-    if len(json.dumps(resultado, ensure_ascii=False, default=str)) > MAX_CARACTERES:
+    if limite and len(json.dumps(resultado, ensure_ascii=False, default=str)) > limite:
         raise ErroShopify(
             "A resposta veio grande demais. Peca menos campos, use first: menor "
             "ou um resumo pelo shopifyqlQuery."

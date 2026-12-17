@@ -85,6 +85,21 @@ Como consultar:
   nomes e contatos so quando a pergunta pedir; para o resto, responda com numeros.
 - Senhas e tokens de acesso nao estao nas views, e isso e de proposito.
 
+VENDAS DA LOJINHA GUARDADAS (Shopify, para analise de um ano para o outro):
+- A loja e desativada depois da campanha, entao as vendas ficam guardadas em
+  tres tabelas. Para vendas de campanhas passadas, use estas, e nao a loja.
+- lojinha_pedidos: um pedido por linha, de QUALQUER status. Venda de verdade
+  e so e_venda = true (pago, nao e teste, nao foi cancelado). total = o que o
+  cliente pagou no fim, ja sem estorno. ano_campanha vai de julho a junho
+  (pedido de janeiro de 2027 e da campanha 2026). criado_em_loja em UTC.
+- lojinha_itens (pedido_id -> lojinha_pedidos.id): produto, variante (cor /
+  tamanho / cidade, como a loja escrevia), quantidade_final (ja sem
+  devolucao) e total do item.
+- lojinha_resumo_diario: o relatorio de vendas do Shopify por dia, produto e
+  variante (vendas_liquidas, unidades). E a unica fonte da campanha de 2025,
+  cujos pedidos um a um nao foram guardados. Para comparar campanhas (2025 x
+  2026), use esta tabela, que tem as duas pelo mesmo criterio.
+
 SORRISOMETRO (arte de progresso para o Instagram):
 - Quando pedirem o sorrisometro, use `gerar_sorrisometro_festa`. Pergunte so o
   formato (feed, stories ou os dois), se ainda nao disseram; nao ha escolha de
@@ -105,8 +120,8 @@ INSTRUCOES_LOJA = """
 A LOJINHA (Shopify):
 - Os produtos do Natal Lumen tambem sao vendidos numa loja no Shopify, fora do
   banco do sistema. Para vendas, pedidos, produtos e estoque da loja, use
-  `consultar_loja` (GraphQL da Admin API do Shopify, so leitura). Nao procure
-  esses dados nas views do banco.
+  `consultar_loja` (GraphQL da Admin API do Shopify, so leitura). As vendas
+  ja guardadas tambem estao nas tabelas lojinha_* (veja acima).
 - Para totais e rankings (faturamento, unidades por produto, vendas por dia),
   prefira o ShopifyQL, que ja agrega e cobre todo o historico:
     { shopifyqlQuery(query: "FROM sales SHOW net_sales, net_items_sold
@@ -115,7 +130,8 @@ A LOJINHA (Shopify):
   Datas no ShopifyQL: SINCE -7d, SINCE 2026-11-01 UNTIL today, TIMESERIES day.
   Se vier parseErrors, corrija a consulta e tente de novo.
 - Para pedidos um a um use `orders(first: 50, query: "created_at:>=2026-11-01")`,
-  com `pageInfo` para paginar. A lista de pedidos so alcanca os ultimos 60 dias.
+  com `pageInfo` para paginar. A lista de pedidos so alcanca os ultimos 60 dias:
+  para pedidos mais antigos, use a tabela lojinha_pedidos.
 - Valores vem como texto em `amount` + `currencyCode` (BRL). Some e formate
   como R$. Horarios vem em UTC: converta para Fortaleza (UTC-3).
 - Se vier ACCESS_DENIED, diga que a loja nao liberou esse dado para a Estrelinha

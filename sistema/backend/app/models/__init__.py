@@ -22,6 +22,7 @@ from app.models.apadrinhamento import (
 )
 from app.models.feedback import FeedbackEvento, FeedbackLido
 from app.models.financeiro import Compra, Recebimento
+from app.models.lojinha import LojinhaItem, LojinhaPedido, LojinhaResumoDiario
 from app.models.logistica import Autorizacao, Cartao, Kit
 from app.models.oracao import AveMaria, Intercessao
 from app.models.operacao import (
@@ -72,6 +73,10 @@ __all__ = [
     # financeiro
     "Compra",
     "Recebimento",
+    # lojinha (arquivo do Shopify)
+    "LojinhaPedido",
+    "LojinhaItem",
+    "LojinhaResumoDiario",
     # acesso
     "Usuario",
     "Perfil",
